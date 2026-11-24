@@ -1,4 +1,6 @@
-// Config-only editor. No storage, network, production adapters or file writes.
+// Config-only editor. No storage, production adapters or file writes; the
+// only network use is reading the client theme's Branding.css and
+// Override.css from the same site.
 (function () {
   'use strict';
   const doc = document;
@@ -35,7 +37,7 @@
   const properties={colour:'color',time:'transition-duration',easing:'transition-timing-function',font:'font-family',weight:'font-weight',lineHeight:'line-height',shadow:'box-shadow'};
   function validResolved(token,value) {
     if(token.type==='integer') return /^\d+$/.test(value);
-    if(token.type==='number') return /^\d+(?:\.\d+)?$/.test(value);
+    if(token.type==='number') return /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value);
     if(token.type==='length') {
       const property=/row-padding|banner-padding/.test(token.name)?'padding':token.name==='--banner-gap'?'gap':'padding-top';
       return CSS.supports(property,value);
@@ -122,8 +124,263 @@
     let style=target.getElementById('us-config-overrides');
     if(!style){style=target.createElement('style');style.id='us-config-overrides';target.head.append(style);}
     style.textContent=css;
+    // Previews only: Override.css loads after Branding.css on the site.
+    if(target===doc) return;
+    let override=target.getElementById('us-config-client-override');
+    if(!override){override=target.createElement('style');override.id='us-config-client-override';target.head.append(override);}
+    override.textContent=client.override&&$('client-override').checked?client.override:'';
   }
+  // ── Client branding ────────────────────────────────────────────────────
+  // Hosted at /App_Themes/UnionSuite-Guide/Theme-Config.html, the page sits
+  // beside the client theme, so it starts from the client's own Branding.css
+  // and previews with its Override.css (owner, 19 November 2026). Copy CSS
+  // then writes the whole file back: editable values in their rules, and
+  // comments and rules this page can't edit kept as written.
+  const CLIENT_FOLDER = '../UnionSuite-Client/';
+  const client = {
+    chunks: null,       // Branding.css split into text and recognised rules
+    kept: new Map(),    // scope -> declarations kept as written
+    values: [],         // [name, value] loaded into the editor
+    issues: [],         // declarations the editor couldn't take
+    summary: null,      // the panel text for the loaded file
+    override: '',       // Override.css, with its url()s made absolute
+    active: false       // false after Reset to theme defaults
+  };
+  const normaliseSelector = selector => selector.replace(/\s+/g, ' ').replace(/\s*([(),>+~])\s*/g, '$1').trim();
+  const scopeBySelector = new Map(Object.entries(scopes).map(([scope, selector]) => [normaliseSelector(selector), scope]));
+
+  // Index just past the block that opens at text[open] ('{'). Skips strings
+  // and comments so a brace inside either doesn't end the block.
+  function blockEnd(text, open) {
+    let depth = 0;
+    for (let i = open; i < text.length; i++) {
+      const char = text[i];
+      if (char === '/' && text[i + 1] === '*') { const close = text.indexOf('*/', i + 2); i = close < 0 ? text.length : close + 1; continue; }
+      if (char === '"' || char === "'") { let j = i + 1; while (j < text.length && text[j] !== char) j += text[j] === '\\' ? 2 : 1; i = j; continue; }
+      if (char === '{') depth++;
+      if (char === '}' && --depth === 0) return i + 1;
+    }
+    return text.length;
+  }
+
+  // Splits the sheet into chunks: {text} for comments, whitespace, at-rules
+  // and rules this page doesn't own; {rule} for the scopes it writes.
+  function parseSheet(text) {
+    const chunks = [];
+    let i = 0, pending = '';
+    while (i < text.length) {
+      const rest = text.slice(i);
+      const space = rest.match(/^(\s+|\/\*[\s\S]*?(?:\*\/|$))/);
+      if (space) { pending += space[0]; i += space[0].length; continue; }
+      const open = text.indexOf('{', i);
+      const semicolon = text.indexOf(';', i);
+      // A statement at-rule such as @import, or stray text with no block.
+      if (open < 0 || (text[i] === '@' && semicolon >= 0 && semicolon < open)) {
+        const end = open < 0 ? text.length : semicolon + 1;
+        pending += text.slice(i, end); i = end; continue;
+      }
+      const end = blockEnd(text, open);
+      const selector = text.slice(i, open);
+      const scope = text[i] === '@' ? null : scopeBySelector.get(normaliseSelector(selector));
+      if (!scope) { pending += text.slice(i, end); i = end; continue; }
+      if (pending) chunks.push({text: pending});
+      pending = '';
+      const body = text.slice(open + 1, end - 1);
+      const indent = body.match(/\n([ \t]+)\S/)?.[1] || '  ';
+      chunks.push({rule: true, scope, selector: selector.trim(), indent, declarations: declarationsOf(body)});
+      i = end;
+    }
+    if (pending) chunks.push({text: pending});
+    return chunks;
+  }
+
+  function declarationsOf(body) {
+    const declarations = [];
+    let start = 0, depth = 0, quote = '';
+    const clean = body.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (let i = 0; i <= clean.length; i++) {
+      const char = clean[i];
+      if (quote) { if (char === '\\') i++; else if (char === quote) quote = ''; continue; }
+      if (char === '"' || char === "'") quote = char;
+      else if (char === '(') depth++;
+      else if (char === ')') depth--;
+      else if ((char === ';' && !depth) || i === clean.length) {
+        const raw = clean.slice(start, i).trim();
+        const colon = raw.indexOf(':');
+        if (raw && colon > 0) declarations.push({name: raw.slice(0, colon).trim(), value: raw.slice(colon + 1).trim()});
+        start = i + 1;
+      }
+    }
+    return declarations;
+  }
+
+  // Loads the parsed sheet. Values are tried in passes, since one can refer
+  // to another later in the file; what still fails is kept as written.
+  function readClient(text) {
+    client.chunks = parseSheet(text);
+    client.kept = new Map();
+    client.values = [];
+    client.issues = [];
+    let pending = [];
+    for (const chunk of client.chunks.filter(chunk => chunk.rule)) {
+      for (const declaration of chunk.declarations) {
+        const token = catalogue.get(declaration.name);
+        if (token && token.scope === chunk.scope) pending.push({...declaration, scope: chunk.scope});
+        else keep(chunk.scope, declaration, token ? 'set in a different rule from the one this page writes it to' : 'not a setting this page edits');
+      }
+    }
+    const trial = new Map();
+    for (let progress = true; progress && pending.length;) {
+      progress = false;
+      pending = pending.filter(item => {
+        try {
+          const before = new Map(overrides);
+          overrides.clear(); trial.forEach((value, name) => overrides.set(name, value));
+          try { validate(item.name, item.value); } finally { overrides.clear(); before.forEach((value, name) => overrides.set(name, value)); }
+          trial.set(item.name, item.value); progress = true; return false;
+        } catch (error) { item.error = error.message; return true; }
+      });
+    }
+    pending.forEach(item => keep(item.scope, item, item.error));
+    client.values = [...trial];
+  }
+
+  function keep(scope, declaration, reason) {
+    if (!client.kept.has(scope)) client.kept.set(scope, []);
+    client.kept.get(scope).push(declaration);
+    // Plain CSS properties are expected in these rules and not worth flagging.
+    if (declaration.name.startsWith('--')) client.issues.push({...declaration, reason});
+  }
+
+  // One scope's rule. Declarations keep the client file's order; values
+  // added here follow in the editor's order.
+  function scopeBlock(scope, selector, indent) {
+    const lines = [];
+    const done = new Set();
+    const kept = client.active && client.kept.get(scope) || [];
+    const fileOrder = client.chunks ? client.chunks.filter(chunk => chunk.rule && chunk.scope === scope).flatMap(chunk => chunk.declarations) : [];
+    for (const declaration of fileOrder) {
+      if (done.has(declaration.name)) continue;
+      const keptHere = kept.find(item => item.name === declaration.name);
+      if (overrides.has(declaration.name) && catalogue.get(declaration.name).scope === scope) lines.push(indent + declaration.name + ': ' + overrides.get(declaration.name) + ';');
+      else if (keptHere) lines.push(indent + keptHere.name + ': ' + keptHere.value + ';');
+      else continue;
+      done.add(declaration.name);
+    }
+    for (const token of tokens) {
+      if (token.scope === scope && overrides.has(token.name) && !done.has(token.name)) lines.push(indent + token.name + ': ' + overrides.get(token.name) + ';');
+    }
+    return lines.length ? selector + ' {\n' + lines.join('\n') + '\n}' : '';
+  }
+
+  // The client's file with its owned rules rewritten in place. A scope
+  // written twice is merged into its first rule; new scopes go at the end.
+  function clientCss() {
+    const written = new Set();
+    let out = '';
+    for (const chunk of client.chunks) {
+      if (!chunk.rule) { out += chunk.text; continue; }
+      if (written.has(chunk.scope)) continue;
+      written.add(chunk.scope);
+      out += scopeBlock(chunk.scope, chunk.selector, chunk.indent);
+    }
+    const extra = Object.entries(scopes).filter(([scope]) => !written.has(scope)).map(([scope, selector]) => scopeBlock(scope, selector, '  ')).filter(Boolean);
+    if (extra.length) out = out.replace(/\s*$/, '\n\n') + extra.join('\n\n');
+    return out.replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, '\n\n').trim();
+  }
+
+  function applyClient() {
+    overrides.clear();
+    fields.forEach(field => { clearError(field); field.input.value = ''; });
+    client.values.forEach(([name, value]) => overrides.set(name, value));
+    client.active = true;
+    update();
+  }
+
+  // url()s in Override.css are relative to the client theme folder; the
+  // previews resolve against this page, so make them absolute first.
+  function absoluteUrls(css, base) {
+    return css.replace(/\burl\(\s*(["']?)([^"')]+)\1\s*\)/gi, (whole, quote, link) => /^(?:data:|[a-z]+:|\/|#)/i.test(link.trim()) ? whole : 'url(' + quote + new URL(link.trim(), base).href + quote + ')');
+  }
+
+  async function fetchClientFile(name) {
+    const url = new URL(CLIENT_FOLDER + name, location.href);
+    const response = await fetch(url, {cache: 'no-store', credentials: 'same-origin'});
+    if (!response.ok) return {url, missing: true, status: response.status};
+    return {url, text: await response.text()};
+  }
+
+  function showSource(kind, title, detail) {
+    const panel = $('client-source');
+    panel.classList.toggle('is-loaded', kind === 'loaded');
+    panel.classList.toggle('is-warning', kind === 'warning');
+    $('client-source-title').textContent = title;
+    $('client-source-detail').textContent = detail;
+    const list = $('client-source-issues');
+    list.replaceChildren(...client.issues.map(issue => {
+      const item = element('li');
+      item.append(element('code', '', issue.name + ': ' + issue.value), doc.createTextNode(' — kept as written: ' + issue.reason.replace(/\.$/, '').replace(/^[A-Z]/, letter => letter.toLowerCase()) + '.'));
+      return item;
+    }));
+    list.hidden = !client.issues.length;
+  }
+
+  function refreshRestore() {
+    const show = !!client.chunks && !client.active;
+    $('restore-client').hidden = !show;
+    $('restore-client-footer').hidden = !show;
+  }
+
+  async function loadClient() {
+    if (!/^https?:$/.test(location.protocol)) {
+      showSource('', 'Starting from theme defaults', 'This copy was opened from a file. Open Theme-Config.html from the site’s App_Themes/UnionSuite-Guide folder to start from the client’s current Branding.css.');
+      return;
+    }
+    let branding, override;
+    try {
+      [branding, override] = await Promise.all([fetchClientFile('Branding.css'), fetchClientFile('Override.css')]);
+    } catch (error) {
+      showSource('warning', 'Starting from theme defaults', 'The client theme files couldn’t be read (' + error.message + ').');
+      return;
+    }
+    if (!override.missing && override.text.trim()) {
+      client.override = absoluteUrls(override.text, override.url);
+      $('client-override-option').hidden = false;
+      frames.forEach(frame => inject(frame.contentDocument));
+    }
+    const overrideNote = client.override ? ' Previews include the site’s Override.css.' : '';
+    if (branding.missing) {
+      showSource('warning', 'Starting from theme defaults', 'No Branding.css in ' + CLIENT_FOLDER + ' (HTTP ' + branding.status + ').' + overrideNote);
+      return;
+    }
+    readClient(branding.text);
+    const count = client.values.length;
+    const keptRules = client.chunks.filter(chunk => !chunk.rule && /\{/.test(chunk.text.replace(/\/\*[\s\S]*?\*\//g, ''))).length;
+    client.summary = [
+      client.issues.length ? 'warning' : 'loaded',
+      count ? 'Loaded the client’s current branding' : 'The client’s Branding.css has no values yet',
+      'Branding.css: ' + count + ' ' + (count === 1 ? 'value' : 'values') + ' in the editor' +
+        (keptRules ? ', ' + keptRules + ' other ' + (keptRules === 1 ? 'rule' : 'rules') + ' kept as written' : '') + '.' + overrideNote
+    ];
+    applyClient();
+    showClientState();
+  }
+
+  // The panel and Copy CSS note follow whether the client's file is in use.
+  function showClientState() {
+    $('css-kept-note').hidden = !client.active;
+    if (client.active) showSource(...client.summary);
+    else {
+      const issues = client.issues;
+      client.issues = [];
+      showSource('', 'Showing theme defaults', 'The client’s Branding.css isn’t applied. Back to current branding loads it again.' + (client.override && $('client-override').checked ? ' Previews still include the site’s Override.css.' : ''));
+      client.issues = issues;
+    }
+    refreshRestore();
+  }
+
   function buildCss() {
+    if (client.chunks && client.active) return clientCss();
     const blocks=[];
     for(const [scope,selector] of Object.entries(scopes)) {
       const entries=tokens.filter(token=>token.scope===scope&&overrides.has(token.name));
@@ -190,8 +447,17 @@
   tabs.forEach((tab,index)=>{tab.addEventListener('click',()=>activate(tab));tab.addEventListener('keydown',event=>{let next;if(event.key==='ArrowRight')next=(index+1)%tabs.length;if(event.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;if(event.key==='Home')next=0;if(event.key==='End')next=tabs.length-1;if(next!==undefined){event.preventDefault();activate(tabs[next],true);}});});
   $('preview-width').addEventListener('change',()=>$('preview-stage').classList.toggle('is-narrow',$('preview-width').value==='narrow'));
   $('reset-all').addEventListener('click',()=>{
-    reset(()=>true);$('banner-mode').value='static';$('filter-mode').value='open';$('report-expand').checked=true;$('preview-width').value='full';$('preview-stage').classList.remove('is-narrow');$('token-search').value='';$('only-changed').checked=false;filterTokens();frames.forEach(behaviour);announce('Brand colours, overrides and preview options reset.');
+    // Theme defaults: the client's kept rules leave the preview and the CSS too.
+    client.active=false;
+    reset(()=>true);$('banner-mode').value='static';$('filter-mode').value='open';$('report-expand').checked=true;$('preview-width').value='full';$('preview-stage').classList.remove('is-narrow');$('token-search').value='';$('only-changed').checked=false;filterTokens();frames.forEach(behaviour);
+    if(client.chunks)showClientState();
+    announce(client.chunks?'Theme defaults restored. Back to current branding reloads the client’s values.':'Brand colours, overrides and preview options reset.');
   });
+  function restoreClient(){applyClient();showClientState();announce('The client’s current branding is loaded again.');}
+  $('restore-client').addEventListener('click',restoreClient);
+  $('restore-client-footer').addEventListener('click',restoreClient);
+  $('client-override').addEventListener('change',()=>{frames.forEach(frame=>inject(frame.contentDocument));if(client.chunks&&!client.active)showClientState();});
   $('copy-css').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('css-code').textContent);announce('Current CSS copied.');}catch(_){const range=doc.createRange();range.selectNodeContents($('css-code'));const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);announce('CSS selected. Press Ctrl+C or Command+C to copy.');}});
   update();
+  loadClient();
 })();

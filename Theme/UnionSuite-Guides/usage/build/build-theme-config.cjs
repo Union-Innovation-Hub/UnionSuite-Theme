@@ -46,15 +46,15 @@ function build(shared, check = false) {
   // outrank it, so reuse its selector rather than an abbreviated copy.
   scopes.iqa = ':root ' + iqaSelector.replace(/\s+/g, ' ');
   function type(name) {
-    if (name === '--us-actions-duration') return 'number';
+    if (name === '--us-actions-duration' || /-opacity$/.test(name)) return 'number';
     if (/duration$/.test(name)) return 'time';
     if (/easing$/.test(name)) return 'easing';
     if (/^--(face-|font-)|-font$/.test(name)) return 'font';
     if (/^--fw-|-font-weight$/.test(name)) return 'weight';
     if (/^--lh-|-line-height$/.test(name)) return 'lineHeight';
     if (/^--z-/.test(name)) return 'integer';
-    if (/^--shadow|^--focus-ring$|-glow$/.test(name)) return 'shadow';
-    if (/^--(fs-|space-|radius|page-gutter|card-pad-|sidebar-w|header-h)|^--iqa-(radius|inset|expanded-inset|row-padding|filter-min|filter-bottom|action-height|multi-max-height)$|^--banner-(radius|padding|gap|title-size)$|-(font-size|min-height|action-height|padding-block)$/.test(name)) return 'length';
+    if (/^--shadow|^--focus-ring$|-glow$|-shadow$/.test(name)) return 'shadow';
+    if (/^--(fs-|space-|radius|page-gutter|card-pad-|sidebar-w|header-h)|^--iqa-(radius|inset|expanded-inset|row-padding|filter-min|filter-bottom|action-height|multi-max-height)$|^--banner-(radius|padding|gap|title-size)$|-(font-size|min-height|action-height|padding-block|radius)$/.test(name)) return 'length';
     return 'colour';
   }
   const tokens = [...rootTokens].map(([name, values]) => ({name, value: values.value, scope:'root', group: /^--(checkbox|radio)-colour$/.test(name)?'Form controls':tokenCategory(name), type: type(name)}));
