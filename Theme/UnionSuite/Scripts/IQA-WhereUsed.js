@@ -13,10 +13,11 @@
  * open IQA's path, its two keys and its folder.
  *
  * The same index answers the business object designer: reading the IQAs
- * also records the business objects each one uses as a source, and there
- * the button lists those IQAs. A check from the business object designer
- * reads only the IQAs and merges them into the stored index, keeping every
- * other place's results.
+ * and the business objects also records the business objects each one uses
+ * as a source, and there the button lists those IQAs and business objects.
+ * A check from the business object designer reads only those two places
+ * and merges them into the stored index, keeping every other place's
+ * results.
  *
  * Research, decisions and the build plan:
  * prototypes/wip/iqa-where-used/README.md and BUILD-PLAN.md.
@@ -33,7 +34,9 @@
   const FORMAT = 'unionsuite-where-used';
   // 2 adds business object sources (bo: refs from IQAs). A version 1 index
   // still answers the IQA designer; the business object designer needs 2.
-  const VERSION = 2;
+  // 3 adds the business objects a business object is built on (bo: refs
+  // from business objects); a version 2 index shows them as "Not checked".
+  const VERSION = 3;
   const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const NULL_GUID = '00000000-0000-0000-0000-000000000000';
 
@@ -48,15 +51,17 @@
     { id: 'THEME', name: 'UnionSuite theme', icon: 'ti-palette' }
   ];
 
-  // The places the business object designer shows: only IQAs use a
-  // business object as a source.
+  // The places the business object designer shows: IQAs and other business
+  // objects use a business object as a source.
   const BO_SOURCES = [
-    { id: 'IQD', name: 'IQAs', icon: 'ti-file-search' }
+    { id: 'IQD', name: 'IQAs', icon: 'ti-file-search' },
+    { id: 'BOD', name: 'Business objects', icon: 'ti-database' }
   ];
 
   // A business object source is indexed as 'bo:' and its lowercased name,
   // which can never be mistaken for an IQA path or key.
   const BO_PREFIX = 'bo:';
+  const BO_NAME = /^[A-Za-z_][\w.-]{0,127}$/;
 
   // Top-level folders supplied by ASI. Their contents are in the index and
   // shown only when the user includes ASI system content.
@@ -210,6 +215,30 @@
     }
   }
 
+  // The business objects a business object is built on. Publishing a
+  // business object creates the SQL view "vBo" + its exact name (the
+  // underscore in vBo_i4u_UT_Lookup_Status belongs to the name), and
+  // another business object uses it by naming that view as a property's
+  // source table. A view is also named in SQL text and expression JSON;
+  // there only the vBo_ form is taken, which is never an ordinary word.
+  // The rule is the content deployment exporter's (BOD->BOD, 19 August 2026).
+  const VIEW_ATTRIBUTE = /\s(?:[A-Za-z_][\w.-]*:)?(?:SourceTable|SourceTableName|TableName)\s*=\s*(["'])vBo([^"']+)\1/gi;
+  const VIEW_TOKEN = /(?:^|[^A-Za-z0-9_])vBo(_[A-Za-z0-9_]+)/gi;
+
+  function businessObjectViews(xml) {
+    const names = new Map();
+    const add = name => {
+      const found = xmlUnescape(name).trim();
+      if (BO_NAME.test(found) && !names.has(found.toLowerCase())) names.set(found.toLowerCase(), found);
+    };
+    let match;
+    VIEW_ATTRIBUTE.lastIndex = 0;
+    while ((match = VIEW_ATTRIBUTE.exec(xml))) add(match[2]);
+    VIEW_TOKEN.lastIndex = 0;
+    while ((match = VIEW_TOKEN.exec(xml))) add(match[1]);
+    return [...names.values()];
+  }
+
   /* ---- JSON: panel sources, tasks ---------------------------------------- */
 
   // Key paths drop the $values/$value wrappers: DataSources.Query.Criteria.Values
@@ -266,7 +295,6 @@
   // An IQA used as a source has no name there. Matched the full parser
   // (Claude/iqa-blob-parser) on 149 sample IQAs and 235 sources.
   const SOURCE_SLOT = /\x06[\s\S]{4}([\x03-\x06])(SR\d{1,4})/g;
-  const BO_NAME = /^[A-Za-z_][\w.-]{0,127}$/;
 
   function businessObjectSources(binary) {
     const names = [];
@@ -458,15 +486,25 @@
     }));
   }
 
-  // target: { name } of a business object. Returns the IQAs that use it as
-  // a source, grouped as lookup's results are.
+  // Whether an index holds the business object sources read from a place:
+  // every IQA read records them from version 2, business objects from 3.
+  function coversBusinessObjects(index, sourceId) {
+    if (!index?.sources?.[sourceId]) return false;
+    return index.version >= (sourceId === 'BOD' ? 3 : 2);
+  }
+
+  // target: { name } of a business object. Returns the IQAs and business
+  // objects that use it as a source, grouped as lookup's results are.
   function lookupBusinessObject(index, target) {
-    const identifier = BO_PREFIX + String(target.name || '').trim().toLowerCase();
+    const name = String(target.name || '').trim().toLowerCase();
+    const identifier = BO_PREFIX + name;
     const found = new Map();
     for (const ref of index.refs) {
       if (ref[1] !== identifier) continue;
       const item = index.items[ref[0]];
-      if (item && !found.has(ref[0])) found.set(ref[0], item);
+      // The business object itself is not a use of itself.
+      if (!item || (item.s === 'BOD' && String(item.n).trim().toLowerCase() === name)) continue;
+      if (!found.has(ref[0])) found.set(ref[0], item);
     }
     return BO_SOURCES.map(source => ({
       source,
@@ -479,16 +517,23 @@
   }
 
   // The business object drawer's results as CSV (RFC 4180, CRLF), one row
-  // per IQA. A cell starting with = + - or @ gets a leading apostrophe, so a
-  // spreadsheet shows it as text rather than running it as a formula.
+  // per IQA or business object using it. A cell starting with = + - or @
+  // gets a leading apostrophe, so a spreadsheet shows it as text rather
+  // than running it as a formula.
   function usageCsv(target, results) {
     const cell = value => {
       let text = String(value ?? '');
       if (/^[=+\-@]/.test(text)) text = "'" + text;
       return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
     };
-    const rows = [['Business object', 'IQA', 'Path', 'ASI system content']]
-      .concat(results.map(result => [target.name, result.item.n, result.item.p, result.item.y ? 'Yes' : 'No']));
+    const rows = [['Business object', 'Used by', 'Type', 'Path', 'ASI system content']]
+      .concat(results.map(result => [
+        target.name,
+        result.item.n,
+        result.item.s === 'BOD' ? 'Business object' : 'IQA',
+        result.item.p,
+        result.item.y ? 'Yes' : 'No'
+      ]));
     return rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
   }
 
@@ -525,8 +570,8 @@
   const core = Object.freeze({
     FORMAT, VERSION, SOURCES, BO_SOURCES, BO_PREFIX, SYSTEM_FOLDERS,
     normalPath, isSystemPath, parentFolder, embeddedPaths, visitValue,
-    xmlReferences, jsonReferences, nrbfReferences, scriptReferences, businessObjectSources,
-    createIndex, lookup, lookupBusinessObject, mergeIndex, usageCsv, describe
+    xmlReferences, jsonReferences, nrbfReferences, scriptReferences, businessObjectSources, businessObjectViews,
+    createIndex, lookup, lookupBusinessObject, coversBusinessObjects, mergeIndex, usageCsv, describe
   });
 
   if (typeof module === 'object' && module.exports) module.exports = core;
@@ -740,8 +785,14 @@
         const binary = decode(blobOf(doc));
         if (!binary.startsWith('<') && !binary.startsWith('ï»¿<')) return;
         const key = versionKeyOf(doc);
-        const item = index.item({ s: 'BOD', n: nameOf(doc), k: key }, [key, documentKeyOf(doc)]);
-        xmlReferences(utf8(binary), (identifier, isKey, property, owner) => index.ref(item, identifier, isKey, property, owner, ''));
+        // Its own view, should its definition name it, is not a source.
+        const own = [field(doc, 'Name'), field(doc, 'AlternateName')].filter(Boolean).map(name => BO_PREFIX + String(name).toLowerCase());
+        const item = index.item({ s: 'BOD', n: nameOf(doc), k: key }, [key, documentKeyOf(doc)].concat(own));
+        const xml = utf8(binary);
+        xmlReferences(xml, (identifier, isKey, property, owner) => index.ref(item, identifier, isKey, property, owner, ''));
+        // One reference per business object used, however many properties
+        // come from it.
+        businessObjectViews(xml).forEach(name => index.ref(item, BO_PREFIX + name.toLowerCase(), false, 'SourceTable', '', ''));
       }, signal);
       return count;
     },
@@ -907,7 +958,7 @@
       property('Category', STORE.category),
       property('Code', STORE.code),
       property('Entity', ''),
-      property('Description', 'Where each IQA is used: content pages, business object and panel source value lists, communication templates, alerts and Process Automation, other IQAs and the UnionSuite theme; and which IQAs use each business object as a source. Rebuilt from the IQA designer, or for IQAs alone from the business object designer.'),
+      property('Description', 'Where each IQA is used: content pages, business object and panel source value lists, communication templates, alerts and Process Automation, other IQAs and the UnionSuite theme; and which IQAs and business objects use each business object as a source. Rebuilt from the IQA designer, or for IQAs and business objects alone from the business object designer.'),
       property('Value', summary),
       property('ValueType', 'String'),
       property('LastUpdated', { $type: 'System.DateTime', $value: localTimestamp() }),
@@ -1019,23 +1070,28 @@
   const PAGE = ON_BO ? {
     noun: 'business object',
     sources: BO_SOURCES,
-    // Only the IQAs are read from here, and merged into the stored index.
-    reads: ['IQD'],
-    usable: index => index.version >= 2 && Boolean(index.sources?.IQD),
+    // Only the IQAs and business objects are read from here, and merged
+    // into the stored index.
+    reads: ['IQD', 'BOD'],
+    usable: index => coversBusinessObjects(index, 'IQD'),
+    covered: coversBusinessObjects,
     lookup: lookupBusinessObject,
     saved: () => Boolean(boKey()),
     resolve: resolveBusinessObject,
     canRebuild: () => shownOn(publishButton()),
     builtAt: index => index.sources?.IQD?.builtAt || index.builtAt,
-    emptyText: 'Run a check to see which IQAs use this business object as a source. It reads every IQA and takes about 5–10 seconds.',
-    staleText: 'The last check was made before business object sources were recorded. Check again to see which IQAs use this business object.',
-    note: 'Only IQA sources are checked here. The IQA designer’s Show Usage covers pages, value lists, templates and tasks.',
-    systemHelp: 'Also shows ASI’s own queries in the Samples, Common, ContactManagement and Fundraising folders. Many of them use ASI’s business objects, such as CsContact, so they are hidden by default.'
+    emptyText: 'Run a check to see which IQAs and business objects use this business object as a source. It reads every IQA and business object and takes about 10 seconds.',
+    staleText: 'The last check was made before business object sources were recorded. Check again to see which IQAs and business objects use this business object.',
+    note: 'Only IQAs and business objects that use this one as a source are checked here. The IQA designer’s Show Usage covers pages, value lists, templates and tasks.',
+    systemHelp: 'Also shows ASI’s own queries in the Samples, Common, ContactManagement and Fundraising folders. Many of them use ASI’s business objects, such as CsContact, so they are hidden by default. Business objects have no folder to tell ASI’s from yours, so they are always shown.'
   } : {
     noun: 'query',
     sources: SOURCES,
     reads: null,
     usable: () => true,
+    // A stored index made from the business object designer holds only
+    // the places read there until a full check.
+    covered: (index, sourceId) => !index.sources || Boolean(index.sources[sourceId]),
     lookup,
     saved: () => Boolean(hints().key || hints().path),
     resolve: resolveIqa,
@@ -1287,9 +1343,9 @@
       count.textContent = 'Couldn’t check';
       return;
     }
-    // A stored index made from the business object designer holds only
-    // the IQAs until a full check.
-    if (!state.rebuilding && storedIndex()?.sources && !storedIndex().sources[sourceId]) {
+    // A place the stored index does not hold: one not read from the
+    // business object designer, or business objects before version 3.
+    if (!state.rebuilding && storedIndex() && !PAGE.covered(storedIndex(), sourceId)) {
       count.dataset.state = 'none';
       count.textContent = 'Not checked';
       return;
@@ -1361,10 +1417,6 @@
     }
     if (state.rebuilding) {
       const reading = readSources();
-      if (reading.length === 1) {
-        summary.textContent = 'Checking every IQA';
-        return;
-      }
       const read = reading.filter(source => ['done', 'failed'].includes(state.progress[source.id])).length;
       summary.textContent = 'Checking · ' + read + ' of ' + reading.length + ' places done';
       meta.append(document.createTextNode('Results appear as each place is checked.'));
@@ -1401,19 +1453,35 @@
     }
     const groups = currentGroups() || [];
     const total = groups.reduce((sum, group) => sum + group.results.filter(result => visible(result.item)).length, 0);
-    if (ON_BO) summary.textContent = total ? 'Used as a source by ' + total + (total === 1 ? ' IQA' : ' IQAs') : 'No IQA uses this business object as a source';
+    if (ON_BO) summary.textContent = businessObjectSummary(groups, stored);
     else summary.textContent = total ? 'Used in ' + total + (total === 1 ? ' place' : ' places') : 'Not used in any of the places checked';
     meta.append(document.createTextNode(built));
     if (canRebuild()) meta.append(rebuildButton('Check again'));
     if (ON_BO && total) meta.append(exportButton(groups));
   }
 
-  // Business object drawer: the IQAs listed (so following Include ASI
-  // system content), downloaded as a CSV file.
+  // Business object drawer: "Used as a source by 3 IQAs and 1 business
+  // object". Results saved before business objects were read say so.
+  function businessObjectSummary(groups, stored) {
+    const count = sourceId => (groups.find(group => group.source.id === sourceId)?.results || []).filter(result => visible(result.item)).length;
+    const iqas = count('IQD');
+    const objects = count('BOD');
+    const checked = PAGE.covered(stored, 'BOD');
+    const parts = [];
+    if (iqas) parts.push(iqas + (iqas === 1 ? ' IQA' : ' IQAs'));
+    if (objects) parts.push(objects + (objects === 1 ? ' business object' : ' business objects'));
+    const text = parts.length
+      ? 'Used as a source by ' + parts.join(' and ')
+      : 'No IQA' + (checked ? ' or business object' : '') + ' uses this business object as a source';
+    return checked ? text : text + '. Business objects not checked yet';
+  }
+
+  // Business object drawer: the IQAs and business objects listed (so
+  // following Include ASI system content), downloaded as a CSV file.
   function exportButton(groups) {
     const control = element('button', 'TextButton us-outline-button us-where-used__export');
     control.type = 'button';
-    control.title = 'Download the IQAs listed here as a CSV file';
+    control.title = 'Download the IQAs and business objects listed here as a CSV file';
     control.append(icon('ti-file-export'), document.createTextNode('Export CSV'));
     control.addEventListener('click', () => {
       const results = groups.flatMap(group => group.results).filter(result => visible(result.item));
@@ -1421,7 +1489,7 @@
       // (as ActionDefinitions.js does). The byte order mark makes Excel read UTF-8.
       const link = element('a');
       link.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent('﻿' + usageCsv(state.target, results));
-      link.download = (state.target.name.replace(/[\\/:*?"<>|]+/g, '_') || 'Business object') + ' - IQA usage.csv';
+      link.download = (state.target.name.replace(/[\\/:*?"<>|]+/g, '_') || 'Business object') + ' - usage.csv';
       document.body.append(link);
       link.click();
       link.remove();
@@ -1602,7 +1670,7 @@
   function titleButton() {
     if (saved()) {
       button.removeAttribute('aria-disabled');
-      button.title = ON_BO ? 'Show Usage: see which IQAs use this business object' : 'Show Usage: see where this query is used';
+      button.title = ON_BO ? 'Show Usage: see which IQAs and business objects use this business object' : 'Show Usage: see where this query is used';
     } else {
       button.setAttribute('aria-disabled', 'true');
       button.title = 'Show Usage: save the ' + PAGE.noun + ' first to see its usage.';

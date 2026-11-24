@@ -143,7 +143,7 @@ test('business object lookup: the IQAs using it, by name in any case', () => {
   const finished = index.finish({ sources: { IQD: { items: 2 } } });
 
   const groups = core.lookupBusinessObject(finished, { name: 'netContactData' });
-  assert.deepEqual(groups.map(group => group.source.id), ['IQD']);
+  assert.deepEqual(groups.map(group => group.source.id), ['IQD', 'BOD']);
   assert.deepEqual(groups[0].results.map(result => [result.item.n, result.item.y, result.how]), [
     ['ContactRecords', 0, 'Uses this business object as a source'],
     ['Samples contact', 1, 'Uses this business object as a source']
@@ -151,6 +151,49 @@ test('business object lookup: the IQAs using it, by name in any case', () => {
   assert.equal(core.lookupBusinessObject(finished, { name: 'CsContact' })[0].results.length, 0);
   // Business object sources never show in an IQA's own lookup.
   assert.ok(core.lookup(finished, { path: '$/x/y', documentKey: 'd', versionKey: 'v' }).every(group => !group.results.length));
+});
+
+test('business objects: the business objects each is built on, by view name', () => {
+  const xml = '<xs:schema><xs:element name="Category" msdata:SourceTable="vBo_i4u_UT_Lookup_Category" msdata:SourceColumn="Code" />' +
+    '<xs:element name="Status" msprop:SourceTable="VBO_I4U_UT_LOOKUP_CATEGORY" />' +
+    '<xs:element name="Suburb" msdata:SourceTable="Name" msdata:SourceColumn="CITY" />' +
+    '<xs:element name="Email" msprop:SourceTable="vBoCsContact" />' +
+    '<xs:element name="Rule" msprop:CustomPropertyExpression="{&quot;sql&quot;:&quot;SELECT 1 FROM vBo_I4u_UT_Lookup_Status s JOIN dbo.vBo_i4u_UT_Lookup_Category.Code&quot;}" />' +
+    '<xs:element name="Note" msprop:Caption="A vBoard_minutes column and MyvBo_NotAView" /></xs:schema>';
+  assert.deepEqual(core.businessObjectViews(xml), ['_i4u_UT_Lookup_Category', 'CsContact', '_I4u_UT_Lookup_Status']);
+});
+
+test('business object lookup: the business objects built on it, never itself', () => {
+  const index = core.createIndex();
+  const basic = index.item({ s: 'BOD', n: '_I4u_UT_ContactBasic', k: 'b1' }, ['b1', 'bo:_i4u_ut_contactbasic']);
+  ['bo:_i4u_ut_lookup_status', 'bo:_i4u_ut_contactbasic'].forEach(identifier => index.ref(basic, identifier, false, 'SourceTable', '', ''));
+  index.ref(basic, 'bo:_i4u_ut_lookup_status', false, 'SourceTable', '', '');
+  // A business object indexed without its own name still never lists itself.
+  const status = index.item({ s: 'BOD', n: '_I4u_UT_Lookup_Status', k: 'b2' });
+  index.ref(status, 'bo:_i4u_ut_lookup_status', false, 'SourceTable', '', '');
+  const query = index.item({ s: 'IQD', n: 'Statuses', p: '$/_i4u_/Statuses', k: 'q1' });
+  index.ref(query, 'bo:_i4u_ut_lookup_status', false, 'Source', '', '');
+  const finished = index.finish({ sources: { IQD: { items: 1 }, BOD: { items: 2 } } });
+
+  assert.equal(finished.refs.length, 3, 'one reference per business object used; its own view dropped');
+  const groups = core.lookupBusinessObject(finished, { name: '_I4u_UT_Lookup_Status' });
+  assert.deepEqual(groups.map(group => [group.source.id, group.results.map(result => result.item.n)]), [
+    ['IQD', ['Statuses']],
+    ['BOD', ['_I4u_UT_ContactBasic']]
+  ]);
+  assert.equal(groups[1].results[0].how, 'Uses this business object as a source');
+  // Business object sources never show in an IQA's own lookup.
+  assert.ok(core.lookup(finished, { path: '$/x/y', documentKey: 'd', versionKey: 'v' }).every(group => !group.results.length));
+});
+
+test('business object coverage: IQAs from version 2, business objects from 3', () => {
+  const sources = { IQD: { items: 1 }, BOD: { items: 1 } };
+  assert.equal(core.VERSION, 3);
+  assert.equal(core.coversBusinessObjects({ version: 1, sources }, 'IQD'), false);
+  assert.equal(core.coversBusinessObjects({ version: 2, sources }, 'IQD'), true);
+  assert.equal(core.coversBusinessObjects({ version: 2, sources }, 'BOD'), false);
+  assert.equal(core.coversBusinessObjects({ version: 3, sources }, 'BOD'), true);
+  assert.equal(core.coversBusinessObjects({ version: 3, sources: { IQD: { items: 1 } } }, 'BOD'), false);
 });
 
 test('merge: a check of IQAs alone replaces the stored IQAs and keeps every other place', () => {
@@ -187,15 +230,17 @@ test('merge: a check of IQAs alone replaces the stored IQAs and keeps every othe
 
 test('business object CSV: header, quoting, formula guard and ASI column', () => {
   const results = [
-    { item: { n: 'Profile', p: '$/_i4u_/SandBox/Profile', y: 0 } },
+    { item: { s: 'IQD', n: 'Profile', p: '$/_i4u_/SandBox/Profile', y: 0 } },
+    { item: { s: 'BOD', n: '_I4u_UT_StaffSummary', p: '', y: 0 } },
     { item: { n: 'Staff, "managers"', p: '$/_i4u_/Core/Staff', y: 0 } },
     { item: { n: '=HYPERLINK("x")', p: '$/Common/Queries/Staff', y: 1 } }
   ];
   assert.equal(core.usageCsv({ name: '_I4u_UT_StaffUsers' }, results),
-    'Business object,IQA,Path,ASI system content\r\n' +
-    '_I4u_UT_StaffUsers,Profile,$/_i4u_/SandBox/Profile,No\r\n' +
-    '_I4u_UT_StaffUsers,"Staff, ""managers""",$/_i4u_/Core/Staff,No\r\n' +
-    '_I4u_UT_StaffUsers,"\'=HYPERLINK(""x"")",$/Common/Queries/Staff,Yes\r\n');
+    'Business object,Used by,Type,Path,ASI system content\r\n' +
+    '_I4u_UT_StaffUsers,Profile,IQA,$/_i4u_/SandBox/Profile,No\r\n' +
+    '_I4u_UT_StaffUsers,_I4u_UT_StaffSummary,Business object,,No\r\n' +
+    '_I4u_UT_StaffUsers,"Staff, ""managers""",IQA,$/_i4u_/Core/Staff,No\r\n' +
+    '_I4u_UT_StaffUsers,"\'=HYPERLINK(""x"")",IQA,$/Common/Queries/Staff,Yes\r\n');
 });
 
 test('theme scripts: named by section marker or action key; shorthand skipped', () => {

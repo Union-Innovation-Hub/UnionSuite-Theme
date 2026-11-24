@@ -146,3 +146,7 @@ returns focus; dark mode.
 - [ ] `_I4u_UT_ContactBasic` and `NetContactData` list the IQAs known to use them; Include ASI system content adds `$/Common` and `$/Samples` IQAs for `CsContact`.
 - [ ] Escape closes the drawer, not the RadWindow; Open opens the IQA designer in a new tab.
 - [ ] The stored size after business object sources are added.
+- [ ] Business objects built on a business object (added 24 November 2026): open `_I4u_UT_Lookup_Status` or `_I4u_UT_Lookup_Category` and check `_I4u_UT_ContactBasic` is listed under Business objects, once, with a working Open link; open `_I4u_UT_ContactBasic` and check it does not list itself.
+- [ ] An ASI business object (`CsContact`): how many business objects list it, and whether the list is useful without an ASI filter.
+- [ ] A results row saved by release 1.0.41 or earlier shows the IQAs, Business objects as Not checked, and "Business objects not checked yet".
+- [ ] Check again from the business object designer: its time now that it reads the business objects too, and that the IQA designer's value-list results are still there afterwards.

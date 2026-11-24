@@ -96,6 +96,44 @@ IQA path or key, with counts.
 - **Not covered:** other places that name a business object (iParts,
   Flowz).
 
+### Business objects built on a business object (24 November 2026)
+
+**Built, live checks pending** (owner, 24 November 2026: also show where a
+business object is used as a source for another business object).
+
+- **How a business object names another:** publishing a business object
+  creates the SQL view `vBo` + its exact name, and another business object
+  takes that view as a property's source table. The rule and its evidence
+  are the content deployment project's
+  (`iMIS Content Deployment - native/docs/BOD-VBO-DEPENDENCY-AND-TARGETED-READS-2026-08-19.md`):
+  `_I4u_UT_ContactBasic` names `vBo_i4u_UT_Lookup_Category` and
+  `vBo_I4u_UT_Lookup_Status`. Only `vBo` is removed; the underscore
+  belongs to the name. Its deployer notes that live definitions also carry
+  these names in `TableName`, `SourceTableName`, SQL text and expression
+  JSON.
+- **What is read** (`businessObjectViews`): a `SourceTable`,
+  `SourceTableName` or `TableName` attribute (any prefix; the definitions
+  seen use both `msdata:` and `msprop:`) whose value starts `vBo`, and
+  any `vBo_…` token anywhere in the definition. A view without the
+  underscore (`vBoCsContact`) is taken only from those attributes: as free
+  text it could be part of another word.
+- **Index version 3:** each published business object (the `BOD` read that
+  already finds value lists) also gets one `bo:` ref per business object it
+  uses, property `SourceTable`. Its own view is dropped at read time and
+  again at lookup.
+- **Drawer:** a second place, Business objects, under IQAs. Check again
+  there now reads IQD and BOD (about 10 s on dev by the 12 October timings:
+  6.0 s and 4.5 s, in parallel) and merges both. A version 2 index still
+  lists the IQAs and shows Business objects as Not checked.
+- **CSV:** `<business object> - usage.csv`, with Used by and Type columns
+  in place of IQA.
+- **Limits:** business objects are read without a path, so none is marked
+  as ASI system content and Include ASI system content does not hide them;
+  only published business objects are read; a business object that reads
+  another only through a hand-written view or stored procedure is not found.
+- **Not yet seen on a site.** The extraction is tested against made-up
+  definitions written from the deployment notes, not a real export.
+
 ## UI decisions (owner, 12 October 2026)
 
 - **A "Where used" button** in the IQA designer header, beside Copy Path and
