@@ -21820,6 +21820,96 @@ a[data-us-comms-log-held] {
     color: Highlight;
   }
 }
+
+/* A path in the address box that Go couldn't open: the path stays in the
+   box, marked as the field at fault, with a notice under it as wide as the
+   box (left, top and width set by the script). */
+.us-path-notice-host {
+  position: relative;
+}
+
+.us-path-notice {
+  position: absolute;
+  z-index: 2900;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 260px;
+  padding: 8px 6px 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+  border-radius: 8px;
+  background: var(--warning-bg);
+  color: var(--text-base);
+  box-shadow: var(--shadow-md);
+  font: 13px/1.45 var(--font-ui);
+  text-align: left;
+}
+
+.us-path-notice > .ti {
+  flex: none;
+  color: var(--warning);
+  font-size: 18px;
+}
+
+.us-path-notice__text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.us-path-notice__title {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.us-path-notice__detail {
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.us-path-notice__close {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.us-path-notice__close:hover {
+  background: var(--icon-hover-bg);
+  color: var(--icon-hover-colour);
+}
+
+.us-path-notice__close:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+input[id$="_Address"][aria-invalid="true"] {
+  border-color: var(--warning);
+}
+
+@media (max-width: 950px) {
+  .us-path-notice__close {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .us-path-notice {
+    border-color: CanvasText;
+  }
+}
 /* US-DOCUMENT-FINDER:END */
 
 /* US-OB-BOOKMARKS:START — the iMIS object browser (IQA browser, content
@@ -22220,6 +22310,138 @@ a[data-us-comms-log-held] {
   .us-ob-bookmarks__star,
   .us-ob-bookmarks__go[aria-current] .us-ob-bookmarks__name {
     color: Highlight;
+  }
+}
+
+/* The address row as one flex row (owner, 25 November 2026). iMIS floats a
+   fixed 398px address box and a 360px Quick find, so on a narrower screen
+   Quick find dropped under the row, hanging right, with room still beside
+   the box. Now the address box takes the room there is, Quick find keeps
+   its width beside it, and when the row is too narrow for both Quick find
+   has a full row under it. The address side's huge grow factor takes all
+   but a sliver of the spare room while they share a row; alone on its row,
+   Quick find takes it all. */
+.ObjectBrowserWrapper .AddressPane {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.ObjectBrowserWrapper .AddressPane > [id$="_AddressSection"] {
+  flex: 9999 1 auto;
+  min-width: 0;
+}
+
+/* The update panel's own inline style is display: block. */
+.ObjectBrowserWrapper [id$="_AddressUpdatePanel"] {
+  display: flex !important;
+  align-items: center;
+  min-width: 0;
+}
+
+.ObjectBrowserWrapper .OBNavIcons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-right: 6px;
+}
+
+/* Up to 600px: wide enough for a long path, without stretching across a
+   wide screen (owner, 25 November 2026). Room beyond that is left between
+   the tools and Quick find. */
+.ObjectBrowserWrapper .AddressPane input[id$="_Address"] {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 10em;
+  max-width: 600px;
+  float: none;
+}
+
+.ObjectBrowserWrapper .AddressPane input[id$="_AddressGoButton"],
+.ObjectBrowserWrapper .AddressPane .us-ob-address-tools {
+  flex: none;
+  float: none;
+}
+
+.ObjectBrowserWrapper .AddressPane > .QuickFindWrapper {
+  flex: 1 1 360px;
+  min-width: 200px;
+  float: none;
+}
+
+.ObjectBrowserWrapper .AddressPane > .QuickFindWrapper input[id$="_ObjectQuickFindTextBox"] {
+  width: 100%;
+}
+
+/* Back, forward and up: the theme's icon in each span, the native image
+   button over it unseen (Scripts/ObjectBrowser-Bookmarks.js). */
+.us-ob-nav {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 18px;
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+
+.us-ob-nav > input.OBNavIcon {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.us-ob-nav:hover:not(:has(> input:disabled)) {
+  background: var(--icon-hover-bg);
+  color: var(--icon-hover-colour);
+}
+
+.us-ob-nav:has(> input:focus-visible) {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+.us-ob-nav:has(> input:disabled) {
+  opacity: .4;
+}
+
+.us-ob-nav > input:disabled {
+  cursor: default;
+}
+
+@media (max-width: 950px) {
+  .us-ob-nav {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .us-ob-nav {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .us-ob-nav {
+    color: ButtonText;
+  }
+
+  .us-ob-nav:has(> input:disabled) {
+    color: GrayText;
   }
 }
 /* US-OB-BOOKMARKS:END */

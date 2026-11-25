@@ -14,6 +14,9 @@
  *     searches;
  *   • a query or page goes to its folder (selecting it there) or opens in its
  *     editor, and has a star; a folder goes to that folder.
+ * A query's or page's own path typed or pasted into the native address box
+ * also selects it in its folder after Go; a path that goes nowhere gets a
+ * notice under the box, which iMIS doesn't give.
  * Only queries and pages are starred here. Folders are bookmarked with the
  * star after Go (ObjectBrowser-Bookmarks.js), and list rows have no star
  * (owner, 5 November 2026). Favourites are saved to the user's
@@ -506,6 +509,136 @@
     go.click();
   }
 
+  // A document's path typed or pasted into the native address box: Go
+  // opens its folder but selects nothing. Noted as Go is pressed, the
+  // document is then selected in its folder, as going to it from Quick
+  // find does (owner, 24 November 2026). A go-to of ours already knows its
+  // row (pendingSelect), and a folder's path just opens that folder.
+  //
+  // A path iMIS can't open leaves the box showing the folder it was in, with
+  // no message. The theme puts the path back in the box, to fix, and says
+  // why under it (owner, 25 November 2026): a path that isn't there, a
+  // document missing from its folder, or text that isn't a path.
+  let pendingPath = null;
+  const rowName = row => row.getAttribute('data-documentname') || row.querySelector('.ObjectBrowserContentListName')?.textContent.trim() || '';
+  const samePath = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const addressPath = () => String(byId('_Address')?.value || '').trim().replace(/\/+$/, '');
+
+  function noteAddressPath() {
+    if (pendingSelect) return;
+    const address = byId('_Address');
+    if (!address) return;
+    const text = addressPath();
+    pendingPath = text || null;
+    clearPathNotice();
+    if (!text) return;
+    // iMIS doesn't trim: a path pasted with a space at either end goes
+    // nowhere.
+    if (text !== address.value) address.value = text;
+    // The native Quick find filter would hide the row.
+    if (pathTarget(text)) clearQuickFind();
+  }
+
+  // Checked once, after the postback Go started.
+  function checkPath(path) {
+    pendingPath = null;
+    const here = addressPath();
+    if (!here || samePath(here, path)) return;
+    const root = here.charAt(0);
+    if (!/^[$@](\/|$)/.test(path)) {
+      showPathNotice('That isn’t a path', 'Paths start with ' + root + '/, such as ' + here + '.', path);
+      return;
+    }
+    if (!samePath(here, folderOf(path))) {
+      showPathNotice('Couldn’t find that path', 'Still in ' + here + '.', path);
+      return;
+    }
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    const row = [...document.querySelectorAll('tr.ObjectBrowserContentItem')].find(each => samePath(rowName(each), name));
+    if (row) selectRow(row.id);
+    else showPathNotice('Nothing called “' + name + '” in this folder', 'Still in ' + here + '.', path);
+  }
+
+  // The path goes back in the box, focused with the caret at its end, and
+  // the notice sits under the box, as wide as it, outside the panels
+  // postbacks redraw. The box's own folder is named in the notice, since
+  // the box no longer shows it. The notice goes with the next Go or
+  // postback, typing in the box, Escape or Dismiss.
+  let pathNotice = null;
+  let pathNoticeSize = null;
+
+  function showPathNotice(title, detail, path) {
+    const address = byId('_Address');
+    const host = byId('_Toolbars') || byId('_AddressUpdatePanel')?.parentElement;
+    if (!address || !host) return;
+    clearPathNotice();
+    address.value = path;
+    address.focus();
+    address.setSelectionRange(path.length, path.length);
+    pathNotice = element('div', 'us-path-notice');
+    pathNotice.id = 'us-path-notice';
+    pathNotice.setAttribute('role', 'alert');
+    const text = element('div', 'us-path-notice__text');
+    text.append(element('strong', 'us-path-notice__title', title), element('span', 'us-path-notice__detail', detail));
+    const close = element('button', 'us-path-notice__close');
+    close.type = 'button';
+    close.title = 'Dismiss';
+    close.setAttribute('aria-label', 'Dismiss');
+    close.append(icon('ti-x'));
+    close.addEventListener('click', clearPathNotice);
+    pathNotice.append(icon('ti-alert-triangle'), text, close);
+    host.classList.add('us-path-notice-host');
+    host.append(pathNotice);
+    placePathNotice();
+    // The box grows and shrinks with the toolbar.
+    pathNoticeSize = new ResizeObserver(placePathNotice);
+    pathNoticeSize.observe(address);
+    address.setAttribute('aria-invalid', 'true');
+    address.setAttribute('aria-describedby', pathNotice.id);
+  }
+
+  // Lined up under the address box, as wide as it, wherever the toolbar
+  // puts it and however wide it has grown.
+  function placePathNotice() {
+    const address = byId('_Address');
+    if (!pathNotice || !address) return;
+    const host = pathNotice.parentElement.getBoundingClientRect();
+    const box = address.getBoundingClientRect();
+    pathNotice.style.left = Math.max(0, box.left - host.left) + 'px';
+    pathNotice.style.top = (box.bottom - host.top + 6) + 'px';
+    pathNotice.style.width = box.width + 'px';
+  }
+
+  function clearPathNotice() {
+    if (!pathNotice) return;
+    pathNotice.remove();
+    pathNotice = null;
+    pathNoticeSize?.disconnect();
+    pathNoticeSize = null;
+    const address = byId('_Address');
+    address?.removeAttribute('aria-invalid');
+    if (address?.getAttribute('aria-describedby') === 'us-path-notice') address.removeAttribute('aria-describedby');
+  }
+
+  // The address box and Go are redrawn by partial postbacks: watched again
+  // after each one. Remembered by element, not by an attribute, which a
+  // copied element would carry without its listeners.
+  const watched = new WeakSet();
+
+  function watchAddress() {
+    const address = byId('_Address');
+    const go = byId('_AddressGoButton');
+    if (go && !watched.has(go)) {
+      watched.add(go);
+      go.addEventListener('click', noteAddressPath, true);
+    }
+    if (address && !watched.has(address)) {
+      watched.add(address);
+      address.addEventListener('keydown', event => { if (event.key === 'Enter') noteAddressPath(); }, true);
+      address.addEventListener('input', clearPathNotice);
+    }
+  }
+
   // Selects a row as a click would, so the summary pane follows.
   function selectRow(key) {
     const row = document.getElementById(key) || [...document.querySelectorAll('tr.ObjectBrowserContentItem')].find(each => each.id.toLowerCase() === key);
@@ -801,11 +934,18 @@
 
   function afterPostback() {
     mount();
+    watchAddress();
+    if (!pendingPath) clearPathNotice();
     if (pendingSelect) selectRow(pendingSelect);
+    else if (pendingPath) checkPath(pendingPath);
   }
 
   function boot() {
     mount();
+    watchAddress();
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && pathNotice) clearPathNotice();
+    });
     try {
       window.Sys?.WebForms?.PageRequestManager?.getInstance?.()?.add_endRequest(afterPostback);
     } catch (_) {

@@ -96,13 +96,40 @@ function fixture(prefix, address) {
   window.__filtered = [];
   window.searchTable = text => window.__filtered.push(text);
   window.ShowDialog_NoReturnValue = (...args) => window.__dialogs.push(args);
+  // A partial postback, when a test sets window.__folders (path: row names):
+  // as on the dev tenant, Go opens a folder that exists, or the folder of a
+  // document that exists, without minding case; anything else leaves the
+  // box on the folder it was in. Either way the address box and Go are
+  // redrawn, then endRequest runs.
+  window.__endRequest = [];
+  window.__pressed = [];
+  document.addEventListener('mousedown', event => window.__pressed.push(event.target.closest('tr')?.getAttribute('data-documentname') || null));
+  window.Sys = { WebForms: { PageRequestManager: { getInstance: () => ({ add_endRequest: fn => window.__endRequest.push(fn) }) } } };
+  window.__postback = prefix => {
+    if (!window.__folders) return;
+    const box = document.getElementById(prefix + '_Address');
+    const wanted = box.value.replace(/\\/+$/, '');
+    const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+    const parent = wanted.slice(0, wanted.lastIndexOf('/'));
+    const name = wanted.slice(wanted.lastIndexOf('/') + 1);
+    const folders = Object.keys(window.__folders);
+    const opened = folders.find(folder => same(folder, wanted))
+      || folders.find(folder => same(folder, parent) && window.__folders[folder].some(each => same(each, name)));
+    if (opened) window.__here = opened;
+    const panel = document.getElementById(prefix + '_AddressUpdatePanel');
+    panel.innerHTML = panel.innerHTML;
+    document.getElementById(prefix + '_Address').value = window.__here;
+    document.querySelector('#' + prefix + '_ContentListUpdatePanel tbody').innerHTML = window.__folders[window.__here]
+      .map((name, index) => '<tr class="ObjectBrowserContentItem" id="row' + index + '" data-documentname="' + name + '"><td>' + name + '</td></tr>').join('');
+    setTimeout(() => window.__endRequest.forEach(fn => fn()), 0);
+  };
 </script></head><body>
 <input type="hidden" id="__ClientContext" value='{"loggedInPartyId":"100","isAnonymous":false,"websiteRoot":"https://tenant.test/UTNewTheme/"}'>
 <input type="hidden" id="__RequestVerificationToken" value="t">
 <div class="ObjectBrowserWrapper">
   <div id="${prefix}_AddressUpdatePanel">
     <input type="text" id="${prefix}_Address" value="${address}">
-    <input type="button" id="${prefix}_AddressGoButton" value="Go" onclick="window.__go.push(document.getElementById('${prefix}_Address').value)">
+    <input type="button" id="${prefix}_AddressGoButton" value="Go" onclick="window.__go.push(document.getElementById('${prefix}_Address').value); window.__postback('${prefix}')">
   </div>
   <div class="QuickFindWrapper"><input type="text" id="${prefix}_ObjectQuickFindTextBox"></div>
   <div id="${prefix}_ContentListUpdatePanel"><table><tbody></tbody></table></div>
@@ -271,6 +298,82 @@ test('document finder in the browser', async t => {
       .map(block => [...block.querySelectorAll('.us-doc-finder__name')].map(node => node.textContent)));
     assert.deepEqual(opened, [['Case List']]);
     assert.equal(await page.$eval('.us-doc-finder__item .us-doc-finder__go .ti', node => node.className), 'ti ti-file-search');
+    await context.close();
+  });
+
+  await t.test('IQA browser: a path in the address box selects its query, or says why it went nowhere', async () => {
+    const { page, context } = await openPage(browser, {
+      pagePath: '/UTNewTheme/AsiCommon/Controls/IQA/Default.aspx',
+      prefix: 'ctl01_TemplateBody_ObjectBrowser1',
+      address: '$/_i4u_',
+      favourites: { 'IQA-Favourites': '[]' }
+    });
+    await page.evaluate(() => {
+      window.__here = '$/_i4u_';
+      window.__folders = { '$/_i4u_': ['Core'], '$/_i4u_/Core/Cases': ['Case List', 'Case Staff'] };
+    });
+    const address = '[id$="_Address"]';
+    const go = async text => {
+      await page.fill(address, text);
+      await page.click('[id$="_AddressGoButton"]');
+      await page.waitForTimeout(50);
+    };
+    const notice = () => page.$eval('#us-path-notice', node => [node.querySelector('.us-path-notice__title').textContent, node.querySelector('.us-path-notice__detail').textContent]).catch(() => null);
+    // Selected as a click selects: pressed on the row.
+    const selected = () => page.evaluate(() => window.__pressed.at(-1) || null);
+
+    // A query's path, pasted with spaces and in another case: trimmed for
+    // iMIS, its folder opens and the query is selected.
+    await go('  $/_i4u_/core/cases/case staff ');
+    assert.equal(await page.evaluate(() => window.__go.at(-1)), '$/_i4u_/core/cases/case staff');
+    assert.equal(await page.inputValue(address), '$/_i4u_/Core/Cases');
+    assert.equal(await selected(), 'Case Staff');
+    assert.equal(await notice(), null);
+
+    // A folder's path opens the folder with nothing to say.
+    await go('$/_i4u_');
+    assert.equal(await notice(), null);
+
+    // A path that isn't there: iMIS puts the box back on its folder; the
+    // path goes back in the box, focused, with the notice under it, as wide.
+    await go('$/_i4u_/Nowhere/Thing');
+    assert.deepEqual(await notice(), ['Couldn’t find that path', 'Still in $/_i4u_.']);
+    assert.equal(await page.inputValue(address), '$/_i4u_/Nowhere/Thing');
+    assert.equal(await page.evaluate(() => document.activeElement.id.endsWith('_Address')), true);
+    const [boxWidth, noticeWidth] = await page.evaluate(() => [document.querySelector('[id$="_Address"]').getBoundingClientRect().width, document.getElementById('us-path-notice').getBoundingClientRect().width]);
+    assert.equal(Math.round(noticeWidth), Math.round(Math.max(boxWidth, 260)));
+    assert.equal(await page.getAttribute(address, 'aria-invalid'), 'true');
+    assert.equal(await page.getAttribute(address, 'aria-describedby'), 'us-path-notice');
+    assert.equal(await page.getAttribute('#us-path-notice', 'role'), 'alert');
+
+    assert.equal(await page.$('.us-path-notice__edit'), null);
+
+    // A missing query in another folder: iMIS stays put.
+    await go('$/_i4u_/Core/Cases/Case Lisst');
+    assert.deepEqual(await notice(), ['Couldn’t find that path', 'Still in $/_i4u_.']);
+
+    // In its own folder, it isn't in the list.
+    await go('$/_i4u_/Core/Cases');
+    assert.equal(await notice(), null);
+    await go('$/_i4u_/Core/Cases/Case Lisst');
+    assert.deepEqual(await notice(), ['Nothing called “Case Lisst” in this folder', 'Still in $/_i4u_/Core/Cases.']);
+
+    // Typing in the box clears it; so does Escape.
+    await page.type(address, 'x');
+    assert.equal(await notice(), null);
+    assert.equal(await page.getAttribute(address, 'aria-invalid'), null);
+    await go('Case List');
+    assert.deepEqual(await notice(), ['That isn’t a path', 'Paths start with $/, such as $/_i4u_/Core/Cases.']);
+    await page.keyboard.press('Escape');
+    assert.equal(await notice(), null);
+
+    // Dismiss, and a postback of the page's own (a tree click) clears it too.
+    await go('$/nope');
+    await page.click('.us-path-notice__close');
+    assert.equal(await notice(), null);
+    await go('$/nope');
+    await page.evaluate(() => window.__endRequest.forEach(fn => fn()));
+    assert.equal(await notice(), null);
     await context.close();
   });
 });

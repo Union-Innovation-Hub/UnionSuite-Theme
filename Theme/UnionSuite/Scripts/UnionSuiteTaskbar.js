@@ -53,6 +53,27 @@
     return n;
   }
 
+  // The longest of the hints that fits the field, so a field shrunk by a
+  // short header row says "Search contacts…" rather than "Search by ID, n"
+  // (owner, 25 November 2026). Measured in the field's own font as it
+  // resizes; the last hint is used when none fits.
+  let measureContext = null;
+  function fitPlaceholder(input, hints, signal) {
+    function fit() {
+      const style = getComputedStyle(input);
+      const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      if (room <= 0) return;
+      measureContext ||= document.createElement('canvas').getContext('2d');
+      measureContext.font = style.font;
+      const hint = hints.find(text => measureContext.measureText(text).width <= room) || hints[hints.length - 1];
+      if (input.placeholder !== hint) input.placeholder = hint;
+    }
+    const observer = new ResizeObserver(fit);
+    observer.observe(input);
+    signal.addEventListener('abort', () => observer.disconnect(), {once:true});
+    document.fonts?.ready.then(() => { if (!signal.aborted) fit(); });
+  }
+
   function apiGet(path, signal) {
     const token = document.querySelector('#__RequestVerificationToken');
     return fetch(window.location.origin + path, {
@@ -895,6 +916,7 @@ function appendSearchHistory(frag) {
     const searchShell = createElement('div', 'us-taskbar__search-shell');
     searchShell.append(searchIcon, searchInput);
     searchShell.addEventListener('click', () => searchInput.focus());
+    fitPlaceholder(searchInput, ['Search by ID, name, email or mobile…', 'Search contacts…', 'Search…'], lifecycle.signal);
     const fullSearch = createElement('a', 'TextButton');
     fullSearch.classList.add('us-outline-button', 'us-taskbar__full-search');
     fullSearch.href = websiteUrl(settings.fullSearchUrl, ctx.websiteRoot);

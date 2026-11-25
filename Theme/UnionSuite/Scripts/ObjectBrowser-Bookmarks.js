@@ -15,7 +15,8 @@
  * The address row gets the same for the open folder, after Go: Copy path
  * (the address box flashes) and a bookmark star, as a web browser's address
  * bar has. The back, forward and up icons on the left move between folders;
- * these act on the folder that is open, so they sit apart from them.
+ * these act on the folder that is open, so they sit apart from them. Those
+ * three native image buttons are drawn with the theme's icons.
  *
  * A Bookmarks pane sits above the left folder tree. It lists the bookmarked
  * folders for this screen's tree ($ or @). Choosing one goes there through
@@ -468,9 +469,26 @@
     return tools;
   }
 
+  // Back, forward and up are iMIS image buttons (icon_back.png and so on).
+  // Each is wrapped in a span drawing the theme's icon, with the native
+  // button kept over it, unseen, so clicks, keyboard, its title and
+  // disabled state stay iMIS's own (owner, 25 November 2026).
+  const NAV_ICONS = { AddressBackButton: 'ti-arrow-left', AddressForwardButton: 'ti-arrow-right', AddressUpButton: 'ti-arrow-up' };
+
+  function paintNav() {
+    document.querySelectorAll('.OBNavIcons > input.OBNavIcon').forEach(button => {
+      const name = Object.keys(NAV_ICONS).find(suffix => button.id.endsWith('_' + suffix));
+      if (!name) return;
+      const wrap = element('span', 'us-ob-nav');
+      button.before(wrap);
+      wrap.append(button, icon(NAV_ICONS[name]));
+    });
+  }
+
   // The address box and Go sit in an update panel that partial postbacks
   // redraw, so the tools are put back after Go whenever they are missing.
   function paintAddress() {
+    paintNav();
     const address = byId('_Address');
     const go = byId('_AddressGoButton');
     if (!address || !go) return;
@@ -664,7 +682,7 @@
     });
   }
 
-  const OWN = '.us-ob-actions, .us-ob-actions *, .us-ob-address-tools, .us-ob-address-tools *, .us-copy-label, .us-copy-announcement';
+  const OWN = '.us-ob-actions, .us-ob-actions *, .us-ob-address-tools, .us-ob-address-tools *, .us-ob-nav, .us-ob-nav *, .us-copy-label, .us-copy-announcement';
 
   function boot() {
     refresh();
@@ -685,7 +703,7 @@
   }
 
   window.UnionSuiteFolderBookmarks = Object.freeze(Object.assign({
-    version: '1.2',
+    version: '1.3',
     list: () => state.list.slice(),
     isBookmarked,
     toggle,
