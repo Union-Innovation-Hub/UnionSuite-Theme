@@ -6966,6 +6966,237 @@ table.DataDisplay .DataValue {
   }
 }
 
+/* Report Copy control (US-IQA-COPY): a heading icon button with a small menu.
+   The button's size, hover, open state and focus ring are the shared icon
+   button rules above. Timing follows the theme copy button: the tick and
+   "Copied" show for 1600ms, as set in the script. */
+.us-iqa-copy {
+  --us-iqa-copy-ease: cubic-bezier(.2, 0, 0, 1);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* The tick is laid over the copy icon at the button's centre; the shared
+   rules lay the button out and size its icons. */
+.us-iqa-copy__toggle {
+  position: relative;
+  transition: color 180ms var(--us-iqa-copy-ease);
+}
+
+.us-iqa-copy__toggle > .us-iqa-copy__tick {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+/* The tick keeps its success colour while hovered: this outranks the shared
+   icon button's resting and hover colours. */
+:is(.us-report, .SearchContactsClass, [data-us-iqa-native]) .us-iqa-report-utilities .us-iqa-copy__toggle.us-iqa-icon-button[data-us-copied] {
+  color: var(--success);
+}
+
+/* The copy icon shrinks away and the tick is drawn as one stroke; it
+   un-draws on the way back. */
+.us-iqa-copy__sheets {
+  transition: opacity 140ms ease, transform 180ms var(--us-iqa-copy-ease);
+}
+
+.us-iqa-copy__tick {
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+
+.us-iqa-copy__tick path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 180ms var(--us-iqa-copy-ease);
+}
+
+.us-iqa-copy__toggle[data-us-copied] > .us-iqa-copy__sheets {
+  opacity: 0;
+  transform: scale(.65);
+}
+
+.us-iqa-copy__toggle[data-us-copied] > .us-iqa-copy__tick {
+  opacity: 1;
+}
+
+.us-iqa-copy__toggle[data-us-copied] > .us-iqa-copy__tick path {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 240ms var(--us-iqa-copy-ease) 90ms;
+}
+
+/* The menu fades and settles into place; hidden keeps it out of the tab
+   order and the accessibility tree once the fade ends. */
+.us-iqa-copy__menu {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 6px);
+  right: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(340px, 90vw);
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md);
+  color: var(--iqa-text);
+  font: 400 13px/1.5 var(--iqa-font);
+  text-align: left;
+  text-transform: none;
+  transition: opacity 160ms ease, transform 180ms var(--us-iqa-copy-ease), visibility 0s;
+}
+
+.us-iqa-copy__menu[hidden] {
+  display: block;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 160ms ease, transform 180ms var(--us-iqa-copy-ease), visibility 0s 180ms;
+}
+
+/* The heading is one quiet line the items complete ("Copy 20 of 92 records"
+   then Table or CSV), so the format names are what the eye lands on. */
+.us-iqa-copy__note {
+  margin: 0;
+  padding: 4px 10px 6px;
+  color: var(--iqa-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.us-iqa-copy__menu > button {
+  display: grid;
+  grid-template-columns: 3.5em 1fr;
+  column-gap: 12px;
+  align-items: baseline;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  box-shadow: none;
+  color: var(--text-strong);
+  font: inherit;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  cursor: pointer;
+  transition: background-color 150ms var(--us-iqa-copy-ease);
+}
+
+.us-iqa-copy__menu > button:is(:hover, :focus-visible) {
+  background: var(--icon-hover-bg);
+  color: var(--text-strong);
+}
+
+.us-iqa-copy__menu > button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+.us-iqa-copy__format {
+  font-weight: 600;
+}
+
+.us-iqa-copy__hint {
+  color: var(--iqa-muted);
+}
+
+/* "Copied N records" under the button: in with the tick, a hold, then out,
+   on the theme copy label's keyframes. A failure message has no animation
+   and stays until the script clears it. */
+.us-iqa-copy__status {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--text-strong);
+  color: var(--bg-surface);
+  font: 500 13px/1.4 var(--iqa-font);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.us-iqa-copy__status:empty {
+  display: none;
+}
+
+.us-iqa-copy__status.is-copied {
+  animation: us-iqa-copy-status 1600ms forwards;
+}
+
+@keyframes us-iqa-copy-status {
+  0% {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+
+  10%,
+  35% {
+    opacity: 1;
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(.4, 0, .6, 1);
+  }
+
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+}
+
+/* Copied flash: the copied cells and their column headers, with the theme
+   copy flash's hold, easing and length. A soft accent fill, because a whole
+   table at the copy flash's 60% is too much. No 100% keyframe, so each cell
+   fades back to its own background. */
+.us-iqa-copy-flash {
+  animation: us-iqa-copy-flash 1600ms;
+}
+
+@keyframes us-iqa-copy-flash {
+  0%,
+  35% {
+    background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+    animation-timing-function: cubic-bezier(.4, 0, .6, 1);
+  }
+}
+
+@media (max-width: 950px) {
+  .us-iqa-copy__menu > button {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .us-iqa-copy__toggle,
+  .us-iqa-copy__sheets,
+  .us-iqa-copy__tick,
+  .us-iqa-copy__tick path,
+  .us-iqa-copy__toggle[data-us-copied] > .us-iqa-copy__tick path,
+  .us-iqa-copy__menu,
+  .us-iqa-copy__menu[hidden],
+  .us-iqa-copy__menu > button {
+    transition: none;
+  }
+
+  .us-iqa-copy__status.is-copied {
+    animation: none;
+  }
+
+  .us-iqa-copy-flash {
+    animation: none;
+    background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+
 :is(.us-report, .SearchContactsClass, [data-us-iqa-native], [data-us-panel], [data-us-query-display]) .us-iqa-icon-button > .caret:not(:where(.us-report-no-styling, .us-report-no-styling *)),
 :is(.us-report, .SearchContactsClass, [data-us-iqa-native], [data-us-panel], [data-us-query-display]) .us-iqa-icon-button:not(:where(.us-report-no-styling, .us-report-no-styling *))::after {
   display: none;

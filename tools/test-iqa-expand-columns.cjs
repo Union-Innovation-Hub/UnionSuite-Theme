@@ -36,6 +36,12 @@ const html=require('../Theme/UnionSuite-Guides/usage/build/iqa-expand-example.cj
   assert.equal(await replacement.locator('tbody td').nth(3).getAttribute('data-us-iqa-id-cell'),null);
   const idHandle=replacement.locator('th').nth(1).locator('.us-iqa-column-resizer');await idHandle.press('Home');
   assert(Number(await idHandle.getAttribute('aria-valuenow'))>=Number(await idHandle.getAttribute('aria-valuemin')));
+  // A pager above the results is a second native thead row; the header row still gets its handles.
+  await page.evaluate(()=>{const grid=document.querySelector('#expand-example-grid');const paged=document.createElement('table');paged.className='rgMasterTable';paged.id='replacement-table';paged.innerHTML='<colgroup><col style="width:30px"><col><col style="display:none"><col></colgroup><thead><tr class="rgPager"><td colspan="4">Data pager</td></tr><tr><th class="rgHeader rgExpandCol" style="width:30px" aria-label="ExpandColumn">Expand Collapse</th><th class="rgHeader">Member ID</th><th class="rgHeader" style="display:none">Hidden</th><th class="rgHeader">Paid</th></tr></thead><tbody><tr class="rgRow"><td class="rgExpandCol"><input type="submit" class="rgExpand" title="Expand" value=" "></td><td>12345678901234567890</td><td style="display:none">secret</td><td>Yes</td></tr></tbody>';grid.replaceChildren(paged);UnionSuiteIqaColumns.refresh();});
+  await replacement.locator('.us-iqa-column-resizer').first().waitFor();
+  assert.equal(await replacement.locator('.us-iqa-column-resizer').count(),2,'A top pager row does not stop column resizing');
+  const pagedHandle=replacement.locator('th').nth(1).locator('.us-iqa-column-resizer'),pagedBefore=Number(await pagedHandle.getAttribute('aria-valuenow'));
+  await pagedHandle.press('ArrowRight');assert.equal(Number(await pagedHandle.getAttribute('aria-valuenow')),pagedBefore+10);
   await page.setViewportSize({width:390,height:844});
   assert.equal(await replacement.locator('th.rgExpandCol').evaluate(node=>getComputedStyle(node).fontSize),'0px');
   assert(await replacement.locator('input.rgExpand').isVisible());

@@ -40,7 +40,7 @@ const hiddenHeaders=[columnNode('Name',90),columnNode('Internal ID',0),columnNod
 const hiddenCells=[columnNode('Example',90),columnNode('Hidden',0),columnNode('LEGACY-104020',50)];
 const nativeCols=hiddenHeaders.map((h,i)=>columnNode('',i===1?0:50));
 hiddenHeaders[1].style.display='none';hiddenCells[1].style.display='none';nativeCols[1].style.display='none';
-const testTable=columnNode('',140);Object.assign(testTable,{id:'hidden-column-table',tHead:{rows:[{cells:hiddenHeaders}]},tBodies:[{rows:[{cells:hiddenCells,matches:()=>true}]}],querySelectorAll:()=>nativeCols});
+const testTable=columnNode('',140);Object.assign(testTable,{id:'hidden-column-table',tHead:{rows:[{cells:hiddenHeaders,matches:()=>false}]},tBodies:[{rows:[{cells:hiddenCells,matches:()=>true}]}],querySelectorAll:()=>nativeCols});
 const testGrid=columnNode('',140);Object.assign(testGrid,{id:'hidden-column-grid',querySelector:()=>null,closest:()=>null});
 sizing.entries=new Map();sizing.widths=new Map();sizing.document={createElement:element};
 vm.runInContext(columns.slice(columns.indexOf('  function rememberStyle('),columns.indexOf('  function dispose(')),sizing);
@@ -51,5 +51,5 @@ assert(hiddenEntry.handles[0]);assert(!hiddenEntry.handles[1]);assert(hiddenEntr
 assert.equal(hiddenHeaders[1].style.width,undefined);assert.equal(nativeCols[1].style.width,undefined);assert.equal(hiddenHeaders[1].style.display,'none');
 assert.equal(hiddenCells[1].attrs['data-us-iqa-id-cell'],undefined);assert.equal(hiddenCells[2].attrs['data-us-iqa-id-cell'],'');
 assert.equal(hiddenHeaders[2].style.width,'119px');assert.equal(nativeCols[2].style.width,'119px');assert.equal(testTable.style.width,'209px');
-const hiddenTable=columnNode('',0);Object.assign(hiddenTable,{tHead:{rows:[{cells:[columnNode('ID',0)]}]}});sizing.attach(hiddenTable,testGrid);assert(!sizing.entries.has(hiddenTable));
+const hiddenTable=columnNode('',0);Object.assign(hiddenTable,{tHead:{rows:[{cells:[columnNode('ID',0)],matches:()=>false}]}});sizing.attach(hiddenTable,testGrid);assert(!sizing.entries.has(hiddenTable));
 console.log('Passed: hidden columns preserve native indexes/visibility; visible ID sizing and handles initialize; fully hidden tables defer.');

@@ -4760,6 +4760,8 @@ SOFTWARE.
 
       if (entry.filter) enhanceFilterForm(entry.filter);
       syncEmail(entry);
+      // Copy sits after Email and before the filter toggle (US-IQA-COPY).
+      if (window.UnionSuiteIqaCopy) window.UnionSuiteIqaCopy.sync(entry.wrapper, entry.utilities, entry.email);
 
       // Query-only reports can have an empty toolbar without an Export control.
       orderHeaderActions(entry);
@@ -4891,6 +4893,379 @@ SOFTWARE.
   }
   window.addEventListener("load", function () { attachAjax(); schedule(); }, { once: true });
 })();
+
+/* US-IQA-COPY:START — copy a native report's results from its header.
+   One Copy icon in the header utilities opens a menu: a note saying what
+   will be copied, then Table (an HTML table with a tab-separated fallback,
+   for Excel, Word and email) and CSV. It copies what the grid shows: the
+   rows on the current page, or the ticked rows (or several selected rows)
+   when there are any, with the visible, titled data columns. Nothing is
+   requested from the server and the native grid is not changed.
+
+   Site default, in the client Config.js (read each time a report is synced,
+   so the file may load before or after this one):
+     window.UnionSuiteIqaCopyConfig = {
+       ...window.UnionSuiteIqaCopyConfig,
+       enabled: true, // false = only reports with us-report-copy offer Copy.
+       table: true,   // false removes Table from the menu.
+       csv: true      // false removes CSV from the menu.
+     };
+   Per report, as iPart CSS classes beside us-report (they win over the site
+   default):
+     us-report-copy         Copy on, with the site's formats
+     us-report-copy-table   Copy on, Table only (add us-report-copy-csv for both)
+     us-report-copy-csv     Copy on, CSV only
+     us-report-no-copy      Copy off
+
+   Feedback follows the theme copy button (US-COPY): 1600ms in all. The tick
+   is drawn as one stroke and turns back 180ms before the end; the copied
+   cells and their column headers flash; "Copied N records" fades in, holds
+   and fades out (owner, 25 November 2026). */
+(function () {
+  'use strict';
+  if (window.UnionSuiteIqaCopy) return;
+
+  const COPIED_MS = 1600;
+  const TICK_TURN_MS = 180;
+  const FORMATS = {
+    table: { title: 'Table', hint: 'Excel, Word or email' },
+    csv: { title: 'CSV', hint: 'Comma-separated text' }
+  };
+  // Static markup; never built from data. The tick's path length is 1 so its
+  // stroke can be drawn by offset.
+  const ICONS =
+    '<svg class="us-iqa-copy__sheets" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg>' +
+    '<svg class="us-iqa-copy__tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path pathLength="1" d="M5 12l5 5L20 7"></path></svg>';
+
+  const controls = new WeakMap();
+  let controlId = 0;
+
+  function settings() {
+    return { enabled: true, table: true, csv: true, ...(window.UnionSuiteIqaCopyConfig || {}) };
+  }
+
+  // The formats one report offers; none means no Copy control. An iPart CSS
+  // class is on the report's own wrapper, beside us-report.
+  function formats(report) {
+    const config = settings();
+    const names = Object.keys(FORMATS);
+    if (report.matches('.us-report-no-copy, .us-report-no-styling')) return [];
+    const named = names.filter(name => report.classList.contains('us-report-copy-' + name));
+    if (named.length) return named;
+    if (!config.enabled && !report.classList.contains('us-report-copy')) return [];
+    return names.filter(name => config[name] !== false);
+  }
+
+  /* ---- Reading the grid ---- */
+
+  // A cell's displayed text. The label of a button or other form control in
+  // the cell is not data, so it is left out; link text is kept.
+  const CONTROLS = 'button, input, select, textarea';
+  function cellText(cell) {
+    let source = cell;
+    if (cell.querySelector(CONTROLS)) {
+      source = cell.cloneNode(true);
+      source.querySelectorAll(CONTROLS).forEach(node => node.remove());
+    }
+    return source.textContent.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function gridTable(report) {
+    return report.querySelector('.RadGrid table.rgMasterTable');
+  }
+
+  function dataRows(table) {
+    return Array.from(table.tBodies).flatMap(body => Array.from(body.rows)).filter(row => row.matches('.rgRow, .rgAltRow'));
+  }
+
+  // The column header row; a pager above the results is another row in the same thead.
+  function headerRow(table) {
+    return Array.from(table.tHead?.rows || []).find(row => row.querySelector(':scope > th.rgHeader'));
+  }
+
+  function headerLabel(cell) {
+    const copy = cell.cloneNode(true);
+    copy.querySelectorAll('.us-iqa-column-resizer').forEach(node => node.remove());
+    return cellText(copy);
+  }
+
+  // Data columns only: visible, titled, and not a utility column (expand,
+  // group, or one whose cells hold only controls or icons, such as row
+  // actions). A data column that happens to be blank on this page stays.
+  function dataColumns(table, rows) {
+    const head = headerRow(table);
+    if (!head) return [];
+    return Array.from(head.cells).map((cell, index) => ({ cell, index })).filter(({ cell, index }) => {
+      if (cell.getBoundingClientRect().width === 0) return false;
+      if (cell.matches('.rgExpandCol, .rgGroupCol')) return false;
+      if (!headerLabel(cell)) return false;
+      const cells = rows.map(row => row.cells[index]).filter(Boolean);
+      const controlsOnly = cells.length && cells.every(body => !cellText(body)) &&
+        cells.some(body => body.querySelector('a, button, input, select, svg, img, i'));
+      return !controlsOnly;
+    });
+  }
+
+  function read(report) {
+    const table = gridTable(report);
+    if (!table) return null;
+    const all = dataRows(table);
+    // A click on a native row selects it, so one highlighted row is not a
+    // choice to copy only that row. Ticked rows, or several selected, are.
+    const ticked = all.filter(row => row.querySelector('td input[type="checkbox"]:checked'));
+    const highlighted = all.filter(row => row.matches('.rgSelectedRow'));
+    const selected = ticked.length ? ticked : highlighted.length > 1 ? highlighted : [];
+    const rows = selected.length ? selected : all;
+    const columns = dataColumns(table, all);
+    const paged = (table.querySelector('.rgPager')?.textContent.match(/([\d,]+)\s+items?\b/i) || [])[1];
+    const total = Number(paged?.replace(/,/g, ''));
+    return {
+      // A pager with other pages to go to, for when it gives no item count.
+      morePages: table.querySelectorAll('.rgPager .rgNumPart a').length > 1,
+      cells: [
+        ...columns.map(column => column.cell),
+        ...rows.flatMap(row => columns.map(column => row.cells[column.index]).filter(Boolean))
+      ],
+      headers: columns.map(column => headerLabel(column.cell)),
+      rows: rows.map(row => columns.map(column => {
+        const cell = row.cells[column.index];
+        const link = cell?.querySelector('a[href]:not([href^="javascript:"])');
+        return { text: cell ? cellText(cell) : '', href: link ? link.href : '' };
+      })),
+      shown: all.length,
+      selected: selected.length,
+      total: Number.isFinite(total) ? total : all.length
+    };
+  }
+
+  /* ---- Formats ---- */
+
+  // A cell a spreadsheet would run as a formula is copied as text. A leading
+  // plus or minus is left alone on a plain number: phone numbers (+61 400…)
+  // and negative amounts (-25.00) are everyday values here.
+  const PLAIN_NUMBER = /^[+-][\d\s().,$%-]+$/;
+  const isFormula = value => /^[=@\t\r]/.test(value) || (/^[+-]/.test(value) && !PLAIN_NUMBER.test(value));
+  // Values Excel would otherwise reformat: leading zeros, phone numbers, long digit runs.
+  const KEEP_AS_TEXT = /^(0\d+|\+?[\d\s()-]{8,}|\d{12,})$/;
+
+  function csvField(value) {
+    const safe = isFormula(value) ? "'" + value : value;
+    return /[",\r\n]|^\s|\s$/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
+  }
+
+  function lines(data) {
+    return [data.headers, ...data.rows.map(row => row.map(cell => cell.text))];
+  }
+
+  function toCsv(data) {
+    return lines(data).map(line => line.map(csvField).join(',')).join('\r\n');
+  }
+
+  function toTsv(data) {
+    return lines(data).map(line => line.map(value => value.replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\r\n');
+  }
+
+  function escapeHtml(value) {
+    return value.replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
+  }
+
+  function toHtml(data) {
+    const head = data.headers.map(label => '<th style="text-align:left">' + escapeHtml(label) + '</th>').join('');
+    const body = data.rows.map(row => '<tr>' + row.map(cell => {
+      const text = escapeHtml(cell.text);
+      const format = KEEP_AS_TEXT.test(cell.text) ? ' style="mso-number-format:\'\\@\'"' : '';
+      return '<td' + format + '>' + (cell.href ? '<a href="' + escapeHtml(cell.href) + '">' + text + '</a>' : text) + '</td>';
+    }).join('') + '</tr>').join('');
+    return '<table border="1" cellspacing="0" cellpadding="4"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table>';
+  }
+
+  function clipboardParts(data, format) {
+    return format === 'csv'
+      ? { 'text/plain': toCsv(data) }
+      : { 'text/html': toHtml(data), 'text/plain': toTsv(data) };
+  }
+
+  // The async clipboard needs a secure page and its permission; where either
+  // is missing, a copy event carries the same formats under the user's click.
+  async function write(parts) {
+    try {
+      const item = {};
+      Object.entries(parts).forEach(([type, value]) => { item[type] = new Blob([value], { type }); });
+      await navigator.clipboard.write([new ClipboardItem(item)]);
+    } catch (_) {
+      let written = false;
+      const onCopy = event => {
+        Object.entries(parts).forEach(([type, value]) => event.clipboardData.setData(type, value));
+        event.preventDefault();
+        written = true;
+      };
+      document.addEventListener('copy', onCopy, true);
+      try { document.execCommand('copy'); } finally { document.removeEventListener('copy', onCopy, true); }
+      if (!written) throw new Error('The browser refused the copy');
+    }
+  }
+
+  function records(count) {
+    return count === 1 ? '1 record' : count + ' records';
+  }
+
+  function grouped(count) {
+    return count.toLocaleString('en-AU');
+  }
+
+  // The menu's heading: one line that the format items complete, saying how
+  // much will be copied before anything is.
+  function scopeNote(data) {
+    const count = data.rows.length;
+    const noun = count === 1 ? ' record' : ' records';
+    if (data.selected) return 'Copy ' + grouped(count) + ' selected' + noun;
+    if (data.total > data.shown) return 'Copy ' + grouped(count) + ' of ' + grouped(data.total) + ' records';
+    if (data.morePages) return 'Copy ' + grouped(count) + noun + ' on this page';
+    return count === 1 ? 'Copy 1 record' : 'Copy all ' + grouped(count) + ' records';
+  }
+
+  /* ---- Feedback ---- */
+
+  // Shows what was copied: the copied cells and their column headers. One
+  // flash runs at a time: a copy made during a flash ends that one and its
+  // timer, so the earlier timer cannot cut the new flash short.
+  let flashed = { cells: [], timer: 0 };
+  function flash(cells) {
+    clearTimeout(flashed.timer);
+    flashed.cells.forEach(cell => cell.classList.remove('us-iqa-copy-flash'));
+    void cells[0]?.offsetWidth;
+    cells.forEach(cell => cell.classList.add('us-iqa-copy-flash'));
+    flashed = { cells, timer: setTimeout(() => cells.forEach(cell => cell.classList.remove('us-iqa-copy-flash')), COPIED_MS) };
+  }
+
+  /* ---- The control ---- */
+
+  function build(report, offered) {
+    const id = 'us-iqa-copy-menu-' + (++controlId);
+    const wrap = document.createElement('div');
+    wrap.className = 'us-iqa-copy';
+    wrap.innerHTML =
+      '<button type="button" class="us-iqa-copy__toggle us-iqa-icon-button" aria-haspopup="menu" aria-expanded="false" aria-controls="' + id + '" aria-label="Copy results" title="Copy results">' + ICONS + '</button>' +
+      '<div class="us-iqa-copy__menu" id="' + id + '" role="menu" aria-label="Copy results" hidden>' +
+        '<p class="us-iqa-copy__note"></p>' +
+        offered.map(name =>
+          '<button type="button" role="menuitem" data-us-iqa-copy="' + name + '">' +
+          '<span class="us-iqa-copy__format">' + FORMATS[name].title + '</span> ' +
+          '<span class="us-iqa-copy__hint">' + FORMATS[name].hint + '</span></button>').join('') +
+      '</div>' +
+      '<span class="us-iqa-copy__status" role="status" aria-live="polite"></span>';
+
+    const toggle = wrap.querySelector('.us-iqa-copy__toggle');
+    const menu = wrap.querySelector('.us-iqa-copy__menu');
+    const status = wrap.querySelector('.us-iqa-copy__status');
+    const stroke = wrap.querySelector('.us-iqa-copy__tick path');
+    let turnBack = 0, clearStatus = 0;
+
+    // A copy made while the tick still shows draws it again: the stroke is
+    // put back to undrawn without a transition, then left to draw.
+    function showTick() {
+      clearTimeout(turnBack);
+      stroke.style.transition = 'none';
+      stroke.style.strokeDashoffset = '1';
+      void stroke.getBoundingClientRect();
+      stroke.style.transition = '';
+      stroke.style.strokeDashoffset = '';
+      toggle.setAttribute('data-us-copied', '');
+      turnBack = setTimeout(() => toggle.removeAttribute('data-us-copied'), COPIED_MS - TICK_TURN_MS);
+    }
+
+    function say(text, copied) {
+      clearTimeout(clearStatus);
+      status.classList.remove('is-copied');
+      status.textContent = text;
+      if (!text) return;
+      if (copied) { void status.offsetWidth; status.classList.add('is-copied'); }
+      // A failure stays long enough to read; "Copied" leaves with the tick.
+      clearStatus = setTimeout(() => say(''), copied ? COPIED_MS : 4000);
+    }
+
+    function open(show) {
+      menu.hidden = !show;
+      toggle.setAttribute('aria-expanded', String(show));
+      if (!show) return;
+      const data = read(report);
+      wrap.querySelector('.us-iqa-copy__note').textContent = data ? scopeNote(data) : '';
+      say('');
+      menu.querySelector('button').focus();
+    }
+
+    toggle.addEventListener('click', () => open(menu.hidden));
+    wrap.addEventListener('keydown', event => {
+      if (menu.hidden) return;
+      if (event.key === 'Escape') {
+        // The menu takes Escape before an expanded report does.
+        event.preventDefault();
+        event.stopPropagation();
+        open(false);
+        toggle.focus();
+      }
+      if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+      event.preventDefault();
+      const items = Array.from(menu.querySelectorAll('button'));
+      const next = items.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : -1);
+      items[(next + items.length) % items.length].focus();
+    });
+    wrap.addEventListener('focusout', event => { if (!wrap.contains(event.relatedTarget)) open(false); });
+
+    menu.addEventListener('click', async event => {
+      const format = event.target.closest('[data-us-iqa-copy]')?.getAttribute('data-us-iqa-copy');
+      if (!format) return;
+      open(false);
+      const data = read(report);
+      if (!data || !data.rows.length) { say('Nothing to copy'); return; }
+      try {
+        await write(clipboardParts(data, format));
+        showTick();
+        flash(data.cells);
+        say('Copied ' + records(data.rows.length), true);
+      } catch (_) {
+        say('Could not copy');
+      }
+    });
+
+    return wrap;
+  }
+
+  // Called by the report header for each report it owns: adds, replaces or
+  // removes the control so it matches the report's formats, and keeps it
+  // after the given neighbour (the Email button), else first.
+  function sync(report, utilities, after) {
+    const table = gridTable(report);
+    const offered = table && dataRows(table).length ? formats(report) : [];
+    const key = offered.join(',');
+    let control = controls.get(utilities);
+    if (control && (control.key !== key || !control.wrap.isConnected)) {
+      control.wrap.remove();
+      controls.delete(utilities);
+      control = null;
+    }
+    if (!key) return;
+    if (!control) {
+      control = { key, wrap: build(report, offered) };
+      controls.set(utilities, control);
+    }
+    const neighbour = after && after.parentElement === utilities ? after : null;
+    if (neighbour ? neighbour.nextSibling !== control.wrap : utilities.firstChild !== control.wrap) {
+      if (neighbour) neighbour.after(control.wrap); else utilities.prepend(control.wrap);
+    }
+  }
+
+  window.UnionSuiteIqaCopy = {
+    version: '1.0',
+    sync,
+    // What Copy would take from a report now, in each format; for tests and checks.
+    read(report, format) {
+      const data = read(report);
+      return data ? { note: scopeNote(data), headers: data.headers, rows: data.rows.length, parts: clipboardParts(data, format || 'table') } : null;
+    }
+  };
+})();
+/* US-IQA-COPY:END */
 
 /* US-CONTACTS:START */
 (function () {
@@ -12052,7 +12427,10 @@ SOFTWARE.
     entry.values = values;
   }
   function attach(table,grid) {
-    const heads=Array.from(table.tHead?.rows||[]);
+    // 1.6: a pager shown above the results is a second row in the native
+    // thead. Only the column header row decides whether the grid is sized;
+    // counting the pager row left those grids with no resize handles.
+    const heads=Array.from(table.tHead?.rows||[]).filter(row=>!row.matches('.rgPager'));
     if(heads.length!==1)return;
     const headers=Array.from(heads[0].cells);
     if(!headers.length||headers.some(h=>h.colSpan!==1||h.rowSpan!==1))return;
@@ -12136,7 +12514,7 @@ SOFTWARE.
   }
   function schedule(){if(!queued){queued=true;requestAnimationFrame(refresh);}}
   window.UnionSuiteIqaColumns = {
-    version: '1.5',
+    version: '1.6',
     refresh: options => options?.immediate ? refresh() : schedule(),
     isIdColumn: isId
   };
