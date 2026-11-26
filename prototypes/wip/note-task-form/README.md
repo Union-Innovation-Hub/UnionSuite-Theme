@@ -128,7 +128,7 @@ note to edit.
 | Completed | `Actioned` 1 or 0 | Drawn by the script |
 | What was done | `ActionedNotes` | |
 | Attachments | `Files`: `[{UploadName, Uuid, TagOrdinals}]` | The script uploads each file as it is added (below) |
-| Access | `Access` | `…/Case - Form Data/Case Value List - Access Level`, drawn as buttons; notes only |
+| Access | `Access` | `$/_i4u_/Core/Cases/UnionSuite/Form Data/API - Value List - Case Access Level` (27 November 2026; was `…/Case - Form Data/Case Value List - Access Level`), drawn as buttons; notes only |
 
 **Attachments.** The old form used BeyondFormz's file field and Zidebar's
 save. This form draws its own drop zone so each file can carry its own tags.

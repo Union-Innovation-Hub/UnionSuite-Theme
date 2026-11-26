@@ -28,7 +28,11 @@ if (!source) {
 const read = file => fs.readFileSync(path.join(here, file), 'utf8');
 
 const exported = JSON.parse(fs.readFileSync(source, 'utf8'));
-const form = exported.forms && exported.forms[0];
+// An export of the whole forms folder holds several forms: the Note form by
+// its name, not the first one (27 November 2026: the first is Create case,
+// and building over its record would have replaced that form on import).
+const form = exported.forms &&
+  (exported.forms.find(entry => (entry.name || entry.formName) === 'UnionSuite Cases: Note') || exported.forms[0]);
 if (!form || !Array.isArray(form.fields)) {
   console.error('Not a BeyondFormz export: ' + source);
   process.exit(1);
@@ -41,6 +45,10 @@ const PREFILL_FLOW = 'cases/US/note/Prefill';
 // The case's value lists. Note Tags is new (owner, 18 November 2026): a case
 // copy of the note tags, shaped like Case Value List - CaseTags.
 const IQA = '$/_i4u_/Core/Cases/Value Lists/Case - Form Data/';
+// The case forms' consolidated value lists (owner, 27 November 2026): Access
+// is read from here, as the Create case form reads it. The note tag lists
+// are still in the older folder.
+const FORM_DATA = '$/_i4u_/Core/Cases/UnionSuite/Form Data/';
 
 /* Every property BeyondFormz stores on a field, as it exports them. A field
    is this, with its own settings over it. */
@@ -204,7 +212,7 @@ const FIELDS = [
   field('select', 'Access', {
     label: 'Access',
     className: 'form-control row-6 col-md-12',
-    iqaPathWithParameters: IQA + 'Case Value List - Access Level',
+    iqaPathWithParameters: FORM_DATA + 'API - Value List - Case Access Level',
     activateAsTriggerForDependentControls: false,
     values: PLACEHOLDER_OPTIONS
   }),
