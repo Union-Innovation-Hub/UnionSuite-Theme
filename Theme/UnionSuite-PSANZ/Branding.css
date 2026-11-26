@@ -24,15 +24,15 @@
 
 /* ── Branding Colours ──── */
 :root {
-  --seed-primary: #e95461;
-  --seed-primary-light: #ee7a58;
-  --seed-accent: #e95461;
-  --seed-accent-alt: #ee7a58;
-  --seed-neutral: #333333;
-  --text-on-accent: #ffffff;
-  --face-body: "Averta", "Helvetica Neue", Arial, sans-serif;
-  --face-display: "Averta", "Helvetica Neue", Arial, sans-serif;
-  --face-ui: "Averta", system-ui, sans-serif;
+	--seed-primary: #e95461;
+	--seed-primary-light: #ee7a58;
+	--seed-accent: #e95461;
+	--seed-accent-alt: #ee7a58;
+	--seed-neutral: #333333;
+	--text-on-accent: #ffffff;
+	--face-body: "Averta", "Helvetica Neue", Arial, sans-serif;
+	--face-display: "Averta", "Helvetica Neue", Arial, sans-serif;
+	--face-ui: "Averta", system-ui, sans-serif;
 }
 
 /* PSA: charcoal banner, a gradient from the dark end of the neutral ramp
@@ -42,14 +42,14 @@
    replaced it was dropped for charcoal (owner, 18 November 2026); coral
    now marks the top edge, the current tab and the primary action. */
 :root .us-banner:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
-  --banner-bg: var(--neutral-800);
-  --banner-bg-end: var(--neutral-500);
-  --banner-border: var(--neutral-500);
-  --banner-soft-bg: var(--neutral-800);
-  --banner-hover-bg: var(--neutral-700);
-  --banner-accent: var(--accent);
-  --banner-on-accent: var(--text-on-accent);
-  --banner-accent-hover: var(--accent-hover);
+	--banner-bg: rgba(28, 0, 0, 1);
+	--banner-bg-end: rgba(30, 15, 15, 1);
+	--banner-border: var(--neutral-500);
+	--banner-soft-bg: var(--neutral-800);
+	--banner-hover-bg: var(--neutral-700);
+	--banner-accent: var(--accent);
+	--banner-on-accent: var(--text-on-accent);
+	--banner-accent-hover: var(--accent-hover);
 }
 
 /* PSA: two-tone loader. The brand and accent seeds are the same coral, so
@@ -57,5 +57,5 @@
    orange middle ring. :root outranks the theme's rule whatever the order
    the stylesheets load in. */
 :root .section-loader-spinning-circles:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
-  --color-2: #ff9900;
+	--color-2: #ff9900;
 }
