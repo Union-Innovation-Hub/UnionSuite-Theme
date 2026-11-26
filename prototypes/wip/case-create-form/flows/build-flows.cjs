@@ -385,6 +385,13 @@ const NEW = "getVariable('NewCase')";
 const PREP = 'activities.SQL_Prepare.ResultSet()[0]';
 const CASE_ORDINAL = 'String(activities.iMIS_Case.ImisOrdinal())';
 const CONTACT = 'activities.IQA_Contact.ResultSet()[0]';
+// A case for an organisation is about that organisation (owner, 27 November
+// 2026): its workplace is the organisation itself, whatever the form sent
+// (an organisation has no jobs, so the form's Workplace is hidden). The
+// flow decides from the contact IQA's IsCompany ('true' or 'false'), which
+// it reads anyway, not from the form. Anyone else: the job chosen, or blank.
+const IS_COMPANY = `/^(true|1|yes)$/i.test(String(${CONTACT}.IsCompany ?? '').trim())`;
+const WORKPLACE = `(${IS_COMPANY} ? ${NEW}.memberId : ${NEW}.workplace)`;
 
 // The type and subtype ordinals, one item each, read from the body as the
 // old flow read them: a plain array of strings.
@@ -540,7 +547,7 @@ return {
     ['Priority', `${NEW}.priority`],
     ['Status', `${NEW}.status`],
     ['StaffLeadID', `${NEW}.lead`],
-    ['PrimaryWorkplaceID', `${NEW}.workplace`],
+    ['PrimaryWorkplaceID', WORKPLACE],
     ['OrgCode', `${PREP}.EntityCode`],
     ...AUDIT
   ])), 0, 6],
@@ -596,7 +603,7 @@ SELECT
     ['@Priority', `${NEW}.priority`],
     ['@Status', `${NEW}.status`],
     ['@Lead', `${NEW}.lead`],
-    ['@Workplace', `${NEW}.workplace`],
+    ['@Workplace', WORKPLACE],
     ['@EntityCode', `${PREP}.EntityCode`],
     ['@LoggedInUser', `${NEW}.me`],
     ['@LocalTimestamp', `${PREP}.Timestamp`]
@@ -844,7 +851,10 @@ var logBody = {
     "Description": newCase.description,
     "DateOfIncident": newCase.date,
     "PrimaryParty": String(contact.Name ?? '') + ' (' + newCase.memberId + ')',
-    "Workplace": newCase.workplace === '0' ? 'Not about a workplace' : named(newCase.names.workplace, newCase.workplace),
+    // An organisation's case: the organisation is its workplace.
+    "Workplace": /^(true|1|yes)$/i.test(String(contact.IsCompany ?? '').trim())
+        ? String(contact.Name ?? '').trim() + ' (' + newCase.memberId + ')'
+        : newCase.workplace === '0' ? 'Not about a workplace' : named(newCase.names.workplace, newCase.workplace),
     "Workbench": named(newCase.names.workbench, newCase.workbench),
     "LeadStaff": named(newCase.names.lead, newCase.lead),
     "AssignedStaff": newCase.assignMe ? named(newCase.names.me, newCase.me) : '',

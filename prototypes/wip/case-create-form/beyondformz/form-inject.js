@@ -522,10 +522,32 @@
   // A single list (Lead staff, Workplace) opens with the cursor in its
   // search box, so typing filters at once (owner, 2 November 2026: on the
   // dev tenant a second click was needed to search).
-  $(form).on('select2:open', () => {
+  // The single lists are typed into directly, as the Type list is (owner,
+  // 27 November 2026: Lead staff, then Workplace and Workbench): the
+  // dropdown takes us-bf-combo, which the theme draws with the search over
+  // the box itself, and the search shows what the box showed (the chosen
+  // name, or a prompt) until typing. Each list's prompt and its search's
+  // accessible name:
+  const COMBOS = {
+    CaseStaffMembers: ['Type a name…', 'Search lead staff'],
+    PrimaryWorkplaceID: ['Type a workplace…', 'Search workplaces'],
+    CaseWorkBench: ['Type a workbench…', 'Search workbenches']
+  };
+  $(form).on('select2:open', event => {
+    const list = event.target;
+    const select2 = $(list).data('select2');
+    const combo = COMBOS[list.id];
+    if (combo && select2 && select2.$dropdown) {
+      select2.$dropdown.addClass('us-bf-combo');
+    }
     setTimeout(() => {
       const search = document.querySelector('.select2-container--open .select2-search--dropdown .select2-search__field');
       if (search) {
+        if (combo) {
+          const chosen = list.selectedOptions[0];
+          search.placeholder = (chosen && chosen.value !== '' && chosen.textContent.trim()) || combo[0];
+          search.setAttribute('aria-label', combo[1]);
+        }
         search.focus();
       }
     }, 0);
@@ -1169,13 +1191,28 @@
   /* Shown only when the workbenches IQA returns rows (owner, 27 November
      2026): a site with no workbenches has no field. It starts closed and
      opens when the list arrives; a FormFields rule can still hide it or
-     make it required. Optional: the first option is no workbench. */
+     make it required. Optional, and searchable as Lead staff is: it starts
+     on no workbench (an empty, disabled first option, so nothing is sent),
+     and its × clears a choice. */
   const workbench = control('CaseWorkBench');
   const workbenchField = wrapper('CaseWorkBench');
   if (workbench && workbenchField) {
     workbench.innerHTML = '';
     workbenchField.classList.add('us-bf-reveal');
     workbenchField.setAttribute('data-closed', '');
+    // Workbench sits at the right of Lead staff, outside the staff group
+    // (owner, 27 November 2026): the group and Workbench's row share a
+    // us-bf-split, two columns the theme draws, so the group's frame on an
+    // Individual case is half width and holds only Lead staff and Assign
+    // me. Workbench has its own row in the form so that the group, which
+    // takes Lead staff's whole row, never holds it.
+    const workbenchRow = workbenchField.closest('.row');
+    if (workbenchRow && !staffGroup.contains(workbenchRow)) {
+      const split = document.createElement('div');
+      split.className = 'us-bf-split';
+      staffGroup.before(split);
+      split.append(staffGroup, workbenchRow);
+    }
   }
 
   function loadWorkbenches() {
@@ -1203,9 +1240,11 @@
         if (!options.length) {
           return;
         }
-        workbench.innerHTML = '<option value="">No workbench</option>' + options
+        workbench.innerHTML = '<option value="" disabled></option>' + options
           .map(option => '<option value="' + escapeHtml(option.value) + '">' + escapeHtml(option.label) + '</option>')
           .join('');
+        $(workbench).select2({width: '100%', placeholder: 'No workbench', allowClear: true});
+        $(workbench).val('').trigger('change');
         workbenchField.removeAttribute('data-closed');
       })
       .catch(error => console.warn('Create case: the workbenches IQA failed (' + error.message + '), so Workbench is not shown.'));

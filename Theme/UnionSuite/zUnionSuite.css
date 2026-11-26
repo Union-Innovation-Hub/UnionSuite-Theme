@@ -12805,6 +12805,53 @@ select[id*="_AddressEdit_"]:not([multiple]):not(:where(.us-report-no-styling, .u
   opacity: .75;
 }
 
+/* A single list you type straight into (us-bf-combo on its dropdown's
+   container, which is what Select2 hands a script as $dropdown; owner,
+   27 November 2026: Lead staff, to read like the Type list). Select2 puts a
+   single list's search in the dropdown, under the box. Here the search
+   sits over the box instead, inside its border and short of the chevron,
+   and looks like the box's own text; the dropdown under it is just the
+   matches. The dropdown is at the end of the page, outside the form, and
+   its inner edge is the box's, so the offsets are the box's 1px border and
+   34px inside height. */
+.select2-container--default.us-bf-combo .select2-dropdown .select2-search--dropdown {
+  position: absolute;
+  right: 30px;
+  left: 0;
+  height: 34px;
+  padding: 0;
+}
+
+.select2-container--default.us-bf-combo .select2-dropdown--below .select2-search--dropdown {
+  bottom: calc(100% + 1px);
+}
+
+.select2-container--default.us-bf-combo .select2-dropdown--above .select2-search--dropdown {
+  top: calc(100% + 1px);
+}
+
+.select2-container--default.us-bf-combo .select2-dropdown .select2-search--dropdown .select2-search__field {
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  outline: 0;
+  /* No ring of its own: a focused search input takes the field glow, which
+     ringed the search and left the chevron outside it. The box is open
+     while the search has focus, and wears the ring around both. */
+  box-shadow: none;
+  background: var(--bg-surface);
+  color: var(--text-base);
+  font: 13px/34px var(--font-ui);
+}
+
+.select2-container--default.us-bf-combo .select2-dropdown .select2-search--dropdown .select2-search__field::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 /* "(optional)" after a label. */
 [data-beyondformid] .rendered-form .us-bf-optional:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
   color: var(--text-faint);
@@ -12868,6 +12915,86 @@ select[id*="_AddressEdit_"]:not([multiple]):not(:where(.us-report-no-styling, .u
 [data-beyondformid] .rendered-form .us-bf-staff[data-required]:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
   padding: 12px;
   border-color: var(--border);
+}
+
+/* The staff group beside another field (us-bf-split; owner, 27 November
+   2026: Create case's Workbench at the right of Lead staff, the frame half
+   width). The script puts the group and the other field's row in it: two
+   equal columns with the form's 16px gutter, each field filling its
+   column. The frame stops at its column's edge on the gutter side, where
+   it would otherwise run into the field beside it. When the frame shows,
+   the field beside drops by the frame's top (its border, padding and
+   title: 43px), so the two labels stay level. One column at 767px and
+   under, where nothing sits beside the frame. */
+[data-beyondformid] .rendered-form .us-bf-split:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: flex;
+  align-items: flex-start;
+  gap: 0 16px;
+}
+
+/* The field beside is exactly half, less half the gutter, so it lines up
+   with the right-hand fields of the rows above whether or not the frame
+   shows; the group takes the rest, its frame's padding inside that. */
+[data-beyondformid] .rendered-form .us-bf-split > .row:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  flex: 0 0 calc(50% - 8px);
+  min-width: 0;
+}
+
+[data-beyondformid] .rendered-form .us-bf-split > .us-bf-staff:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: 0;
+  margin-right: 0;
+  padding-right: 0;
+}
+
+[data-beyondformid] .rendered-form .us-bf-split > .us-bf-staff[data-required]:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  padding-right: 12px;
+}
+
+[data-beyondformid] .rendered-form .us-bf-split > .row:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  margin-right: 0;
+  margin-left: 0;
+  padding-top: 0;
+  transition: padding-top 220ms cubic-bezier(.2, 0, 0, 1);
+}
+
+[data-beyondformid] .rendered-form .us-bf-split:has(> .us-bf-staff[data-required]) > .row:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  padding-top: 43px;
+}
+
+[data-beyondformid] .rendered-form .us-bf-split .row > .form-group:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  flex: 0 0 100%;
+  float: none;
+  width: 100%;
+  max-width: 100%;
+}
+
+[data-beyondformid] .rendered-form .us-bf-split > .row > .form-group:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  margin-bottom: var(--space-4);
+  padding-right: 0;
+  padding-left: 0;
+}
+
+@media (max-width: 767px) {
+  [data-beyondformid] .rendered-form .us-bf-split:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    display: block;
+  }
+
+  [data-beyondformid] .rendered-form .us-bf-split > .us-bf-staff:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    margin-right: -13px;
+    padding-right: 12px;
+  }
+
+  [data-beyondformid] .rendered-form .us-bf-split:has(> .us-bf-staff[data-required]) > .row:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    padding-top: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-beyondformid] .rendered-form .us-bf-split > .row:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    transition: none;
+  }
 }
 
 [data-beyondformid] .rendered-form .us-bf-staff__title:not(:where(.us-report-no-styling, .us-report-no-styling *)) {

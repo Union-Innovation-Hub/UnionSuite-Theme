@@ -143,10 +143,13 @@ const FIELDS = [
   }),
   // Workbench (owner, 27 November 2026): filled by the form's script from
   // API - Value List - Workbench, and shown only when that list has rows.
-  // Named as the FormFields rules name it (CaseWorkBench).
+  // Named as the FormFields rules name it (CaseWorkBench). On its own row:
+  // on an Individual case the form frames Lead staff's whole row as "Staff
+  // on this case", and Workbench is not part of that. The script then
+  // sets the two side by side (us-bf-split), Workbench at the right.
   field('select', 'CaseWorkBench', {
     label: 'Workbench',
-    className: 'form-control row-6 col-md-6',
+    className: 'form-control row-7 col-md-6',
     multiple: false,
     required: false,
     useCloudToolzUrlforExecuteFlow: false,
