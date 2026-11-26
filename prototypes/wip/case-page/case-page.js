@@ -101,6 +101,8 @@
   const added = {notes: [], tasks: [], meetings: [], staff: [], attachments: [], parties: []};
   // Staff removed from the case (C43), kept across rebuilds.
   const removedStaff = new Set();
+  // Parties removed from the case, kept across rebuilds.
+  const removedParties = new Set();
   // What another tab has done to the case (C43): none, individual (its
   // access set to Individual) or removed (Dani taken off). This page's
   // lists are not redrawn; only Remove's check and saves see it.
@@ -243,7 +245,8 @@
       ] : []),
       // Parties added inline (C40), after the sample's.
       ...added.parties
-    ];
+    // Parties removed from the case leave.
+    ].filter(person => !removedParties.has(person.Ordinal));
     // The primary party: Priya unless Make primary party chose
     // someone else (primaryId); a choice no longer on the case falls back.
     const primary = people.find(person => person.ContactId === primaryId) || people[0];
@@ -676,6 +679,12 @@
         const caseAccess = elsewhere === 'individual' ? 'Individual' : access;
         return reply(items(rows.staff.map(row => ({Ordinal: row.Ordinal, IsLead: row.ContactIsLead, CaseAccess: caseAccess}))), 200, 450);
       }
+      // Remove party's check: the case's parties as they are now.
+      if (name.endsWith('/API - Manage Case - Party Removal Check')) {
+        return reply(items(rows.parties.map(row => ({Ordinal: row.Ordinal, IsPrimary: row.ContactIsLead}))), 200, 450);
+      }
+      // Add party's check: the case's workplace, blank when it isn't about one.
+      if (name.endsWith('/API - Manage Case - Case Check')) return reply(items([{NoWorkplace: caseWorkplaceId ? 'false' : 'true'}]), 200, 150);
       // The Overview attachments footer's count (US-QUERY-VALUE).
       if (name.endsWith('/API - Manage Case - Attachment Count')) return reply(items([{AttachmentCount: String(rows.attachments.length)}]));
       // The banner's second row: replaces the current page's Details block.
@@ -691,7 +700,11 @@
         'Tone-Lead staff': leadStaff() ? '' : 'danger',
         // Warning from 14 days without contact, danger from 28; blank once closed.
         'Additional-Last member contact': closed ? '' : older ? '21 days ago' : fresh ? 'Not yet' : 'Yesterday',
-        'Tone-Last member contact': closed ? '' : older ? 'warning' : ''
+        'Tone-Last member contact': closed ? '' : older ? 'warning' : '',
+        // A fact with its icon (Icon-*): the IQA names the icon, the value
+        // stays text.
+        'Additional-Access': 'Restricted - Team',
+        'Icon-Access': 'lock'
       }]), 200, 300);
       // Add party's list (C40; the live IQA, owner, 28 October 2026): the
       // active members at the case's workplace, Search matching the taskbar
@@ -915,6 +928,16 @@
         // In place: the staff list holds this array.
         rows.staff.splice(rows.staff.findIndex(row => row.Ordinal === ordinal), 1);
         return reply({}, 200, 600);
+      }
+      // Remove a party: any but the primary party, as the flow checks it.
+      if (target.pathname === '/cases/quick-update/remove-party') {
+        const body = JSON.parse(init.body || '{}');
+        const row = rows.parties.find(entry => entry.Ordinal === String(body.PartyOrdinal || ''));
+        if (!row || row.ContactId !== body.ContactID) return reply('That party is not on the case.', 400, 300);
+        if (row.ContactIsLead === 'true') return reply("The primary party can't be removed.", 400, 300);
+        removedParties.add(row.Ordinal);
+        build();
+        return reply({PartyOrdinal: Number(row.Ordinal), AlreadyRemoved: false}, 200, 600);
       }
       // The quick status change (C23): a known open status, as the flow
       // checks it; a closed one is Resolve case's.

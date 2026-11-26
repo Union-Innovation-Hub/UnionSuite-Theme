@@ -10,9 +10,10 @@ asks:
   - add someone to a case
   - the person I want is not in the list
 keywords: [party, parties, add member, add employer, another member, contact, add person, group case]
-related: [change-the-primary-party, email-the-parties, add-staff]
+related: [change-the-primary-party, remove-a-party, email-the-parties, add-staff]
 verify:
   - The Add party quick add is a stub until the Cases-Quick-Add-Contact flow is imported.
+  - The no-workplace wording is in the theme from 1.0.47 (it reads API - Manage Case - Case Check). Confirm it on the site once that theme is uploaded.
 ---
 *Parties* are everyone the case is about: members and employers.
 
@@ -24,3 +25,5 @@ verify:
 People already on the case show in the list but cannot be picked.
 
 **Not in the list?** Press **More options** to search everyone, including employers.
+
+**A case that isn't about a workplace** has no members to list: the box says *No workplace on this case*, so go straight to **More options**.

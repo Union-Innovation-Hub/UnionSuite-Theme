@@ -11,7 +11,7 @@ asks:
   - undo removing someone from a case
   - remove myself from a case
 keywords: [remove, remove staff, take off, unassign, delete, bin, trash, case team, delegate, undo, wrong person]
-related: [add-staff, change-the-lead-staff, change-staff-role, who-can-see-a-case]
+related: [add-staff, change-the-lead-staff, change-staff-role, who-can-see-a-case, remove-a-party]
 verify:
   - In the theme from 1.0.28, but its save (/cases/quick-update/remove-staff) and the case check behind it (API - Manage Case - Staff Removal Check) are not built yet. Confirm both work before staff rely on this topic.
 ---
@@ -25,7 +25,7 @@ The case is checked first, so the bin shows a spinner for a moment.
 Their card closes up straight away, and in its place a line says *Dani Sundara · Removed from the case* with **Undo**. A thin bar along its foot runs down while it waits.
 
 - Press **Undo** to put them back. Nothing has changed: it isn't saved, and it doesn't appear in the case's history.
-- Do nothing, and the removal saves when the bar runs out, after about 6 seconds. It waits while your pointer or keyboard is on the line.
+- Do nothing, and the removal saves when the bar runs out, after about 4 seconds. It waits while your pointer or keyboard is on the line.
 - If you leave or refresh the page before then, the removal saves straight away.
 - If it couldn't save, their card comes back with a red line under it saying so. Press **Dismiss** and try again.
 

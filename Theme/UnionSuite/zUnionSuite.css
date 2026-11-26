@@ -8505,6 +8505,14 @@ body.us-banner-page :where(.main > .ContentPanel > div > .row > .col-sm-12 > .Co
   font-weight: var(--fw-medium);
 }
 
+/* A fact's icon (Icon-<name> in the details IQA), before its value, in the
+   value's colour. */
+.us-banner .us-banner__fact-icon:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  margin-inline-end: 4px;
+  font-size: 1.1em;
+  vertical-align: -2px;
+}
+
 .us-banner .us-banner__surface a:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
   color: var(--banner-text);
   text-decoration: underline;
@@ -22566,6 +22574,26 @@ input[id$="_Address"][aria-invalid="true"] {
   margin-inline-start: auto;
 }
 
+/* Add party (owner, 26 November 2026): one line. The search fills the
+   space and the buttons sit at its right, so its list opens under the
+   search alone and never over them. In a section too narrow for both, the
+   bar wraps under the search as in the other composers, its buttons still
+   at the right. The search's large grow share keeps the bar at its own
+   width while they share a line; alone on a line, the bar takes it all. */
+.us-composer--party {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.us-composer--party > .us-composer__combo {
+  flex: 999 1 260px;
+}
+
+.us-composer--party > .us-composer__bar {
+  flex: 1 1 auto;
+}
+
 /* The theme's form field focus (as its native fields): a transparent
    outline (for forced colours), the field focus colour as the border and
    the soft field focus glow. As specific as the vendor's field focus rules
@@ -24610,12 +24638,12 @@ input[id$="_Address"][aria-invalid="true"] {
 
 /* The Undo line (removal with nothing to warn about; owner, 17 November
    2026: "similar to the task added message"). The card closes up and this
-   opens in its place in the Case team, framed as the cards are but
+   opens in its place in the Case team (or the Parties list), framed as the cards are but
    quieter, as a saved entry's holding row is (US-INLINE-COMPOSER): the
    name, "Removed from the case" and Undo. The bar along its foot runs down
    while the removal waits, and stops while the pointer or the user's
    focus holds it. Once saved, the list reloads without the person. */
-.us-case-staff .us-staff-undo {
+:is(.us-case-staff, .us-parties) .us-staff-undo {
   position: relative;
   display: flex;
   align-items: center;
@@ -24630,18 +24658,18 @@ input[id$="_Address"][aria-invalid="true"] {
   font: var(--fs-sm)/1.4 var(--font-ui);
 }
 
-.us-case-staff .us-staff-undo > .ti {
+:is(.us-case-staff, .us-parties) .us-staff-undo > .ti {
   flex: none;
   font-size: 18px;
 }
 
-.us-case-staff .us-staff-undo__text {
+:is(.us-case-staff, .us-parties) .us-staff-undo__text {
   display: grid;
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.us-case-staff .us-staff-undo__name {
+:is(.us-case-staff, .us-parties) .us-staff-undo__name {
   overflow: hidden;
   color: var(--text-base);
   font-weight: var(--fw-medium);
@@ -24649,11 +24677,11 @@ input[id$="_Address"][aria-invalid="true"] {
   white-space: nowrap;
 }
 
-.us-case-staff .us-staff-undo__status {
+:is(.us-case-staff, .us-parties) .us-staff-undo__status {
   font-size: var(--fs-xs);
 }
 
-.us-case-staff .us-staff-undo__button {
+:is(.us-case-staff, .us-parties) .us-staff-undo__button {
   flex: none;
   padding: 4px 10px;
   border: 1px solid var(--border);
@@ -24664,16 +24692,16 @@ input[id$="_Address"][aria-invalid="true"] {
   cursor: pointer;
 }
 
-.us-case-staff .us-staff-undo__button:is(:hover, :focus-visible) {
+:is(.us-case-staff, .us-parties) .us-staff-undo__button:is(:hover, :focus-visible) {
   border-color: currentColor;
 }
 
 /* Saving: Undo has gone by, so it steps back until the list reloads. */
-.us-case-staff .us-staff-undo[data-saving] .us-staff-undo__button {
+:is(.us-case-staff, .us-parties) .us-staff-undo[data-saving] .us-staff-undo__button {
   visibility: hidden;
 }
 
-.us-case-staff .us-staff-undo__timer {
+:is(.us-case-staff, .us-parties) .us-staff-undo__timer {
   position: absolute;
   right: 0;
   bottom: 0;
@@ -24681,14 +24709,14 @@ input[id$="_Address"][aria-invalid="true"] {
   height: 2px;
   background: color-mix(in srgb, var(--text-link) 45%, transparent);
   transform-origin: left;
-  animation: us-staff-undo-countdown var(--us-staff-undo-ms, 6000ms) linear forwards;
+  animation: us-staff-undo-countdown var(--us-staff-undo-ms, 4000ms) linear forwards;
 }
 
-.us-case-staff .us-staff-undo[data-held] .us-staff-undo__timer {
+:is(.us-case-staff, .us-parties) .us-staff-undo[data-held] .us-staff-undo__timer {
   animation-play-state: paused;
 }
 
-.us-case-staff .us-staff-undo[data-saving] .us-staff-undo__timer {
+:is(.us-case-staff, .us-parties) .us-staff-undo[data-saving] .us-staff-undo__timer {
   display: none;
 }
 
@@ -24700,13 +24728,13 @@ input[id$="_Address"][aria-invalid="true"] {
 
 /* A save that failed after the wait: the card is back, and this, under
    it, says why. */
-.us-case-staff .us-staff-undo--error {
+:is(.us-case-staff, .us-parties) .us-staff-undo--error {
   border-style: solid;
   border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
   background: color-mix(in srgb, var(--danger) 6%, var(--bg-surface));
 }
 
-.us-case-staff .us-staff-undo--error > .ti {
+:is(.us-case-staff, .us-parties) .us-staff-undo--error > .ti {
   color: var(--danger);
 }
 
@@ -24728,7 +24756,7 @@ input[id$="_Address"][aria-invalid="true"] {
     animation: none;
   }
 
-  .us-case-staff .us-staff-undo__timer {
+  :is(.us-case-staff, .us-parties) .us-staff-undo__timer {
     display: none;
   }
 }
@@ -24740,7 +24768,7 @@ input[id$="_Address"][aria-invalid="true"] {
     min-height: 44px;
   }
 
-  .us-case-staff .us-staff-undo__button {
+  :is(.us-case-staff, .us-parties) .us-staff-undo__button {
     min-height: 44px;
     padding-inline: 16px;
   }
@@ -25042,6 +25070,45 @@ input[id$="_Address"][aria-invalid="true"] {
 
 .us-parties__preview:is([data-us-contact-lead="true" i], [data-us-contact-lead="1"], [data-us-contact-type="employer" i]) .us-party__make-primary {
   display: none;
+}
+
+/* Remove from case (owner, 24 November 2026; cases.remove-party in
+   Scripts/ActionDefinitions.js): the theme's trash icon before View
+   profile, grey until hover or focus, as on the Case team cards. The
+   primary party can't be removed, so theirs has none. */
+:root .us-parties__preview .us-party__remove.us-icon-button {
+  color: var(--text-faint);
+  transition: color 150ms cubic-bezier(.2, 0, 0, 1);
+}
+
+:root .us-parties__preview .us-party__remove.us-icon-button:is(:hover, :focus-visible) {
+  color: var(--danger);
+}
+
+.us-parties__preview:is([data-us-contact-lead="true" i], [data-us-contact-lead="1"]) .us-party__remove {
+  display: none;
+}
+
+/* While the check runs, the icon shows the theme's busy spinner. Once the
+   card asks, its icon stays an icon, in the danger colour, as on a staff
+   card. */
+.us-parties__preview [data-us-staff-removing] .us-command.us-icon-button[data-us-command-state="busy"] > :is(.ti, svg) {
+  display: inline-block;
+  color: var(--danger);
+}
+
+.us-parties__preview [data-us-staff-removing] .us-command.us-icon-button[data-us-command-state="busy"]::before {
+  content: none;
+}
+
+/* The preview's other buttons wait while it asks (the script sets inert). */
+.us-parties__preview [data-us-staff-removing] :is(.us-case-member__actions > [inert], .us-party__make-primary[inert]) {
+  opacity: .4;
+}
+
+/* The question sits under the preview's header, before the details. */
+.us-parties__preview .us-staff-remove {
+  margin: 0 0 var(--space-3);
 }
 
 /* The list's toolbar: the search field filling the column, the send
@@ -29116,6 +29183,7 @@ a.us-meeting__tile:is(:hover, :focus-visible) {
   background: var(--bg-sunken);
   color: var(--text-strong);
 }
+
 
 :is(.us-record__toggle, .us-record__link):focus-visible {
   outline: 0;

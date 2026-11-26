@@ -1,0 +1,672 @@
+{
+  "hierarchies": [
+    {
+      "id": 1974,
+      "coreOrgId": null,
+      "parentId": 1857,
+      "isFolder": false,
+      "excludeFromWorkflowInstancesDisplay": false,
+      "definitionId": "ed4f9fb3193941209136c0883de41cbe",
+      "displayName": "Cases: Quick Update - Remove Party",
+      "version": 1,
+      "isPublished": true,
+      "createdAt": "2026-11-26T10:14:36.0404119+00:00",
+      "lastExecutedAt": null,
+      "avgRuntime": null,
+      "latestInstanceStatus": null,
+      "protected": false,
+      "cronSetting": null,
+      "endpointPath": "/cases/quick-update/remove-party",
+      "inMaintenanceWindow": false,
+      "securedEndpoint": "green",
+      "createdBy": "17b7df1b-5e7c-40ea-ad3b-c164fa77e754",
+      "updatedBy": "17b7df1b-5e7c-40ea-ad3b-c164fa77e754",
+      "hasChildRecords": false
+    }
+  ],
+  "flowz": [
+    {
+      "definitionId": "ed4f9fb3193941209136c0883de41cbe",
+      "versionId": "3596ed9ad7de462b9b7cd55c1d00a10f",
+      "name": "Cases: Quick Update - Remove Party",
+      "displayName": "Cases: Quick Update - Remove Party",
+      "description": "",
+      "version": 1,
+      "variables": {
+        "data": {}
+      },
+      "customAttributes": {
+        "data": {}
+      },
+      "isSingleton": false,
+      "persistenceBehavior": "WorkflowBurst",
+      "deleteCompletedInstances": false,
+      "isPublished": true,
+      "isLatest": true,
+      "createdAt": "2026-11-26T10:14:36.0404119Z",
+      "activities": [
+        {
+          "activityId": "5cddb7fa-a365-44f7-b10d-e619a55fc9b6",
+          "type": "HttpEndpoint",
+          "name": "EndpointData",
+          "displayName": "HTTP Endpoint",
+          "x": 275,
+          "y": 40,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Path",
+              "expressions": {
+                "Literal": "/cases/quick-update/remove-party"
+              }
+            },
+            {
+              "name": "Methods",
+              "expressions": {
+                "Json": "[\"POST\"]"
+              }
+            },
+            {
+              "name": "ReadContent",
+              "expressions": {
+                "Literal": "true"
+              }
+            },
+            {
+              "name": "TargetType",
+              "expressions": {}
+            },
+            {
+              "name": "Schema",
+              "syntax": "Literal",
+              "expressions": {
+                "Literal": ""
+              }
+            },
+            {
+              "name": "ValidateCallerUrl",
+              "expressions": {}
+            },
+            {
+              "name": "ValidateImisRequest",
+              "expressions": {
+                "Literal": "true"
+              }
+            },
+            {
+              "name": "ImisRequestVerificationRole",
+              "expressions": {}
+            },
+            {
+              "name": "Authorize",
+              "expressions": {}
+            },
+            {
+              "name": "Policy",
+              "expressions": {}
+            },
+            {
+              "name": "AuthorizeWithCustomHeader",
+              "expressions": {}
+            },
+            {
+              "name": "CustomHeaderName",
+              "expressions": {}
+            },
+            {
+              "name": "CustomHeaderValue",
+              "expressions": {}
+            },
+            {
+              "name": "ValidateOutlookPluginToken",
+              "expressions": {}
+            },
+            {
+              "name": "RequiredOutlookPluginUsername",
+              "expressions": {}
+            },
+            {
+              "name": "OutlookPluginMailboxEmail",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "1bfa4c25-4da3-4907-8118-bccdd880ae04",
+          "type": "ExecuteSqlAgainstCloudToolz",
+          "name": "SQL_Validation",
+          "displayName": "SQL - Validation and Timestamp",
+          "x": 275,
+          "y": 291,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "ExpectedResults",
+              "expressions": {
+                "Literal": "Result Set"
+              }
+            },
+            {
+              "name": "ConnectionId",
+              "expressions": {
+                "Literal": "default"
+              }
+            },
+            {
+              "name": "Script",
+              "syntax": "Literal",
+              "expressions": {
+                "Literal": "DECLARE @CaseOrd int = TRY_CAST(@CaseOrdinal AS int);\r\nDECLARE @PartyOrd int = TRY_CAST(@PartyOrdinal AS int);\r\n\r\nDECLARE @EntityCode AS varchar(20) = COALESCE(\r\n  (SELECT TOP 1 OrgCode FROM [Cases].[i4u_UT_Cases] WHERE Ordinal = @CaseOrd),\r\n  (SELECT TOP 1 EntityCode FROM [ZenCrm].[Individuals] WHERE ImisId = @LoggedInUser),\r\n  (SELECT TOP 1 OrgCode FROM UnionTemplate.Entities WHERE IsDefault = 1) -- Final fallback, default org code\r\n);\r\nDECLARE @localTimestamp datetime = COALESCE([UnionTemplate].fn_GetDateTimeWithTimeZone(@EntityCode), GETUTCDATE());\r\n\r\nDECLARE @message varchar(4000) = '';\r\n\r\n-- check if case exists\r\nIF NOT EXISTS (\r\n\tSELECT *\r\n\tFROM Cases.i4u_UT_Cases\r\n\tWHERE CaseID = @CaseID\r\n\t\tAND Ordinal = @CaseOrd\r\n)\r\n\tSET @message += 'Case is not valid. | ';\r\n\r\n-- check if users entity matches case\r\nIF NOT EXISTS (\r\n\tSELECT *\r\n\tFROM Cases.i4u_UT_Cases C\r\n\tINNER JOIN UnionTemplate.EntityAccess A\r\n\t\tON C.OrgCode = A.EntityCode\r\n\tWHERE C.CaseID = @CaseID\r\n\t\tAND C.Ordinal = @CaseOrd\r\n\t\tAND A.StaffimisID = @LoggedInUser\r\n)\r\n\tSET @message += 'Unauthorised entity | ';\r\n\r\n-- The party row, on this case only, as it is before the change.\r\nDECLARE @Found int = 0;\r\nDECLARE @RowContactId varchar(20) = NULL;\r\nDECLARE @RowContactName varchar(150) = NULL;\r\nDECLARE @RowContactType varchar(150) = NULL;\r\nSELECT TOP 1\r\n\t@Found = 1,\r\n\t@RowContactId = LTRIM(RTRIM(CAST(ContactId AS varchar(20)))),\r\n\t@RowContactName = CAST(ContactName AS varchar(150)),\r\n\t@RowContactType = CAST(ContactType AS varchar(150))\r\nFROM Cases.i4u_UT_Cases_Contacts\r\nWHERE Ordinal = @PartyOrd\r\n\tAND CaseOrdinal = @CaseOrd;\r\n\r\n-- The case's primary party (the column is spelt PrimaryContctID).\r\nDECLARE @PrimaryId varchar(20) = (\r\n\tSELECT TOP 1 LTRIM(RTRIM(CAST(PrimaryContctID AS varchar(20))))\r\n\tFROM Cases.i4u_UT_Cases\r\n\tWHERE Ordinal = @CaseOrd\r\n\t\tAND CaseID = @CaseID\r\n);\r\n\r\n-- The row is there but for someone else: the page is out of date.\r\nIF @Found = 1 AND ISNULL(@RowContactId, '') <> LTRIM(RTRIM(ISNULL(@ContactID, '')))\r\n\tSET @message += 'Party not on this case. | ';\r\n\r\n-- The primary party stays: the member card, banner and resolution emails\r\n-- follow them. Make someone else primary first.\r\nIF @Found = 1 AND NULLIF(@PrimaryId, '') = @RowContactId\r\n\tSET @message += 'The primary party can''t be removed. Make someone else the primary party first. | ';\r\n\r\n-- No row: already removed (another tab, or a resend as the page closed).\r\n-- Valid, and the flow answers 200 without writing or logging.\r\nSELECT\r\n\tCASE WHEN @message = '' THEN 1 ELSE 0 END AS [Valid],\r\n\t@message AS [Message],\r\n\tCONVERT(varchar(23), @localTimestamp, 126) AS [Timestamp],\r\n\tCASE WHEN @Found = 0 THEN 1 ELSE 0 END AS [AlreadyRemoved],\r\n\t@RowContactId AS [ContactId],\r\n\t@RowContactName AS [ContactName],\r\n\t@RowContactType AS [ContactType];"
+              }
+            },
+            {
+              "name": "Parameters",
+              "syntax": "JavaScript",
+              "expressions": {
+                "Grid": "[{\"Name\":{\"syntax\":\"Literal\",\"expressions\":{\"Literal\":\"@CaseOrdinal\",\"JavaScript\":\"\"}},\"Value\":{\"syntax\":\"JavaScript\",\"expressions\":{\"Literal\":\"\",\"JavaScript\":\"activities.EndpointData.Output().Body.CaseNum\"}}},{\"Name\":{\"syntax\":\"Literal\",\"expressions\":{\"Literal\":\"@CaseID\",\"JavaScript\":\"\"}},\"Value\":{\"syntax\":\"JavaScript\",\"expressions\":{\"Literal\":\"\",\"JavaScript\":\"activities.EndpointData.Output().Body.CaseID\"}}},{\"Name\":{\"syntax\":\"Literal\",\"expressions\":{\"Literal\":\"@PartyOrdinal\",\"JavaScript\":\"\"}},\"Value\":{\"syntax\":\"JavaScript\",\"expressions\":{\"Literal\":\"\",\"JavaScript\":\"activities.EndpointData.Output().Body.PartyOrdinal\"}}},{\"Name\":{\"syntax\":\"Literal\",\"expressions\":{\"Literal\":\"@ContactID\",\"JavaScript\":\"\"}},\"Value\":{\"syntax\":\"JavaScript\",\"expressions\":{\"Literal\":\"\",\"JavaScript\":\"activities.EndpointData.Output().Body.ContactID\"}}},{\"Name\":{\"syntax\":\"Literal\",\"expressions\":{\"Literal\":\"@LoggedInUser\",\"JavaScript\":\"\"}},\"Value\":{\"syntax\":\"JavaScript\",\"expressions\":{\"Literal\":\"\",\"JavaScript\":\"activities.EndpointData.Output().Headers.loggedinpartyid\"}}}]",
+                "JavaScript": "JSON.stringify([{\"Name\":\"@CaseOrdinal\",\"Value\":String((activities.EndpointData.Output().Body.CaseNum) ?? \"\")},{\"Name\":\"@CaseID\",\"Value\":String((activities.EndpointData.Output().Body.CaseID) ?? \"\")},{\"Name\":\"@PartyOrdinal\",\"Value\":String((activities.EndpointData.Output().Body.PartyOrdinal) ?? \"\")},{\"Name\":\"@ContactID\",\"Value\":String((activities.EndpointData.Output().Body.ContactID) ?? \"\")},{\"Name\":\"@LoggedInUser\",\"Value\":String((activities.EndpointData.Output().Headers.loggedinpartyid) ?? \"\")}])"
+              }
+            },
+            {
+              "name": "Timeout",
+              "expressions": {}
+            },
+            {
+              "name": "StrictlySelectOnly",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "cc8a4e80-08e0-4fd1-b492-f376575466c1",
+          "type": "If",
+          "displayName": "IF: Case Valid",
+          "x": 40,
+          "y": 542,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Condition",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "activities.SQL_Validation.ResultSet()[0].Valid == 1"
+              }
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "01f5a4b9-0a9b-4598-9054-443344d70766",
+          "type": "WriteHttpResponse",
+          "displayName": "HTTP Response - General Error",
+          "x": 510,
+          "y": 291,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Content",
+              "expressions": {
+                "Literal": "An unexpected error occurred. Please contact a system adminstrator."
+              }
+            },
+            {
+              "name": "ContentType",
+              "expressions": {
+                "Literal": "text/plain"
+              }
+            },
+            {
+              "name": "StatusCode",
+              "expressions": {
+                "Literal": "InternalServerError"
+              }
+            },
+            {
+              "name": "CharSet",
+              "expressions": {
+                "Literal": "utf-8"
+              }
+            },
+            {
+              "name": "ResponseHeaders",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "a865e2cc-5803-4680-96a3-dc847dc662e5",
+          "type": "If",
+          "displayName": "IF: Already Removed",
+          "x": 40,
+          "y": 793,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Condition",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "activities.SQL_Validation.ResultSet()[0].AlreadyRemoved == 1"
+              }
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "f5519833-b98b-449b-8862-d6c7913b6d46",
+          "type": "WriteHttpResponse",
+          "displayName": "HTTP Response - Case Not Valid",
+          "x": 510,
+          "y": 542,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Content",
+              "expressions": {
+                "JavaScript": "// The validation's messages, without the trailing separator.\r\nString(activities.SQL_Validation.ResultSet()[0].Message || 'Case not valid').replace(/\\s*\\|\\s*$/, '')"
+              },
+              "syntax": "JavaScript"
+            },
+            {
+              "name": "ContentType",
+              "expressions": {
+                "Literal": "text/plain"
+              }
+            },
+            {
+              "name": "StatusCode",
+              "expressions": {
+                "Literal": "BadRequest"
+              }
+            },
+            {
+              "name": "CharSet",
+              "expressions": {
+                "Literal": "utf-8"
+              }
+            },
+            {
+              "name": "ResponseHeaders",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "23cfc39e-4833-435e-a3d3-a2e3ecbcf530",
+          "type": "DeleteFromSingleInstanceDataSource",
+          "name": "iMIS_Delete",
+          "displayName": "iMIS Delete - i4u_UT_Cases_Contacts",
+          "x": 40,
+          "y": 1044,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "NameOfDataSource",
+              "expressions": {
+                "Liquid": "i4u_UT_Cases_Contacts"
+              }
+            },
+            {
+              "name": "PartyId",
+              "syntax": "JavaScript",
+              "expressions": {
+                "Liquid": "activities.EndpointData.Output().Body.PartyOrdinal",
+                "JavaScript": "activities.EndpointData.Output().Body.PartyOrdinal"
+              }
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "c66f8fea-42b5-4c70-9841-454cb8b29c72",
+          "type": "WriteHttpResponse",
+          "displayName": "HTTP Response - iMIS delete failure",
+          "x": 510,
+          "y": 1044,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Content",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "['The party could not be removed in iMIS.',\r\n activities.iMIS_Delete.Exception(),\r\n activities.iMIS_Delete.InnerException()].filter(Boolean).join(' ')"
+              }
+            },
+            {
+              "name": "ContentType",
+              "expressions": {
+                "Literal": "text/plain"
+              }
+            },
+            {
+              "name": "StatusCode",
+              "expressions": {
+                "Literal": "InternalServerError"
+              }
+            },
+            {
+              "name": "CharSet",
+              "expressions": {
+                "Literal": "utf-8"
+              }
+            },
+            {
+              "name": "ResponseHeaders",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "4127928b-7a68-44c4-b846-4d2f19fc57e0",
+          "type": "ExecuteSqlAgainstCloudToolz",
+          "name": "SQL_Delete",
+          "displayName": "SQL: CT Delete - i4u_UT_Cases_Contacts",
+          "x": 40,
+          "y": 1295,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "ExpectedResults",
+              "expressions": {
+                "Literal": "No records"
+              }
+            },
+            {
+              "name": "ConnectionId",
+              "expressions": {
+                "Literal": "default"
+              }
+            },
+            {
+              "name": "Script",
+              "syntax": "Literal",
+              "expressions": {
+                "Literal": "DELETE\r\nFROM [Cases].[i4u_UT_Cases_Contacts]\r\nWHERE Ordinal = @PartyOrdinal\r\n\tAND CaseOrdinal = @CaseOrdinal;"
+              }
+            },
+            {
+              "name": "Parameters",
+              "syntax": "JavaScript",
+              "expressions": {
+                "Grid": "[{\"Name\":{\"syntax\":\"Literal\",\"expressions\":{\"Literal\":\"@PartyOrdinal\",\"JavaScript\":\"\"}},\"Value\":{\"syntax\":\"JavaScript\",\"expressions\":{\"Literal\":\"\",\"JavaScript\":\"activities.EndpointData.Output().Body.PartyOrdinal\"}}},{\"Name\":{\"syntax\":\"Literal\",\"expressions\":{\"Literal\":\"@CaseOrdinal\",\"JavaScript\":\"\"}},\"Value\":{\"syntax\":\"JavaScript\",\"expressions\":{\"Literal\":\"\",\"JavaScript\":\"activities.EndpointData.Output().Body.CaseNum\"}}}]",
+                "JavaScript": "JSON.stringify([{\"Name\":\"@PartyOrdinal\",\"Value\":String((activities.EndpointData.Output().Body.PartyOrdinal) ?? \"\")},{\"Name\":\"@CaseOrdinal\",\"Value\":String((activities.EndpointData.Output().Body.CaseNum) ?? \"\")}])"
+              }
+            },
+            {
+              "name": "Timeout",
+              "expressions": {}
+            },
+            {
+              "name": "StrictlySelectOnly",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "5bf247b2-7d06-4939-b881-2d53c1816cc2",
+          "type": "WriteHttpResponse",
+          "displayName": "HTTP Response - CT delete failure",
+          "x": 510,
+          "y": 1295,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Content",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "[activities.SQL_Delete.Exception(),\r\n activities.SQL_Delete.InnerException()].filter(Boolean).join(' ')"
+              }
+            },
+            {
+              "name": "ContentType",
+              "expressions": {
+                "Literal": "text/plain"
+              }
+            },
+            {
+              "name": "StatusCode",
+              "expressions": {
+                "Literal": "InternalServerError"
+              }
+            },
+            {
+              "name": "CharSet",
+              "expressions": {
+                "Literal": "utf-8"
+              }
+            },
+            {
+              "name": "ResponseHeaders",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "813d027d-3208-4fdc-91ad-c0c330c74b73",
+          "type": "RunJavaScript",
+          "name": "CreateLogContext",
+          "displayName": "JS: Create Log Context",
+          "x": 40,
+          "y": 1546,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Script",
+              "syntax": "Literal",
+              "expressions": {
+                "Literal": "// UPDATE LOG CONTEXT HERE\r\nvar endpoint = activities.EndpointData.Output();\r\nvar body = endpoint.Body;\r\nvar party = activities.SQL_Validation.ResultSet()[0]; // the case contact row, read before the delete\r\n\r\nvar logContext = {\r\n    \"Note\": \"Case \" + body.CaseID + \": Remove Contact (\" + party.ContactId + \")\", // UPDATE HERE\r\n    \"Table\": \"i4u_UT_Cases_Contacts\", // UPDATE HERE\r\n    \"UpdateReason\": \"Delete\", // UPDATE HERE\r\n    \"workflowDefinitionId\": workflowDefinitionId, // DON'T UPDATE, VARIABLE IS PROVIDED BY CLOUDTOOLZ\r\n    \"sourceOrdinal\": String(body.PartyOrdinal) // the removed case contact row's ordinal\r\n}\r\n// EMPTY: DELETE - the logging flow writes one row for the removal. A Delete's\r\n// change-history card shows its Note as the summary.\r\nvar fieldsToCompare = [];\r\n\r\n// The removed row's values, under the i4u_UT_Cases_Contacts column names.\r\nvar logBody = {\r\n    \"ContactId\": String(party.ContactId ?? \"\"),\r\n    \"ContactName\": String(party.ContactName ?? \"\"),\r\n    \"ContactType\": String(party.ContactType ?? \"\")\r\n}\r\n\r\n// compile all variables into one object\r\nvar logChanges = {\r\n    \"logContext\": logContext, // DON'T CHANGE\r\n    \"fieldsToCompare\": fieldsToCompare, // DON'T CHANGE\r\n    \"body\": logBody,\r\n    \"profileID\": String(body.CaseID), // the case the change belongs to\r\n    \"updatedByID\": endpoint.Headers.loggedinpartyid\r\n}\r\nsetVariable('logChanges', logChanges);"
+              }
+            },
+            {
+              "name": "PossibleOutcomes",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "67951340-5708-4059-8766-fcf803262dd8",
+          "type": "RunWorkflow",
+          "name": "LogChangesToIMIS",
+          "displayName": "Log Changes To IMIS",
+          "x": 40,
+          "y": 1797,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "WorkflowDefinitionId",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "getWorkflowDefinitionIdByName('LogChangesToIMIS')"
+              }
+            },
+            {
+              "name": "Input",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "getVariable('logChanges')"
+              }
+            },
+            {
+              "name": "PossibleOutcomes",
+              "expressions": {}
+            },
+            {
+              "name": "Mode",
+              "expressions": {
+                "Literal": "FireAndForget"
+              }
+            },
+            {
+              "name": "TenantId",
+              "expressions": {}
+            },
+            {
+              "name": "CorrelationId",
+              "expressions": {}
+            },
+            {
+              "name": "ContextId",
+              "expressions": {}
+            },
+            {
+              "name": "CustomAttributes",
+              "expressions": {}
+            },
+            {
+              "name": "RetryFailedActivities",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "7a9d0fc7-3a8f-497f-b91f-1dc15df1857c",
+          "type": "WriteHttpResponse",
+          "displayName": "HTTP Response",
+          "x": 40,
+          "y": 2048,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Content",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "JSON.stringify({\r\n  PartyOrdinal: Number(activities.EndpointData.Output().Body.PartyOrdinal),\r\n  AlreadyRemoved: activities.SQL_Validation.ResultSet()[0].AlreadyRemoved == 1\r\n})"
+              }
+            },
+            {
+              "name": "ContentType",
+              "expressions": {
+                "Literal": "text/plain"
+              }
+            },
+            {
+              "name": "StatusCode",
+              "expressions": {
+                "Literal": "OK"
+              }
+            },
+            {
+              "name": "CharSet",
+              "expressions": {
+                "Literal": "utf-8"
+              }
+            },
+            {
+              "name": "ResponseHeaders",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        }
+      ],
+      "connections": [
+        {
+          "sourceActivityId": "5cddb7fa-a365-44f7-b10d-e619a55fc9b6",
+          "targetActivityId": "1bfa4c25-4da3-4907-8118-bccdd880ae04",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "1bfa4c25-4da3-4907-8118-bccdd880ae04",
+          "targetActivityId": "cc8a4e80-08e0-4fd1-b492-f376575466c1",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "1bfa4c25-4da3-4907-8118-bccdd880ae04",
+          "targetActivityId": "01f5a4b9-0a9b-4598-9054-443344d70766",
+          "outcome": "Error"
+        },
+        {
+          "sourceActivityId": "cc8a4e80-08e0-4fd1-b492-f376575466c1",
+          "targetActivityId": "a865e2cc-5803-4680-96a3-dc847dc662e5",
+          "outcome": "True"
+        },
+        {
+          "sourceActivityId": "cc8a4e80-08e0-4fd1-b492-f376575466c1",
+          "targetActivityId": "f5519833-b98b-449b-8862-d6c7913b6d46",
+          "outcome": "False"
+        },
+        {
+          "sourceActivityId": "a865e2cc-5803-4680-96a3-dc847dc662e5",
+          "targetActivityId": "7a9d0fc7-3a8f-497f-b91f-1dc15df1857c",
+          "outcome": "True"
+        },
+        {
+          "sourceActivityId": "a865e2cc-5803-4680-96a3-dc847dc662e5",
+          "targetActivityId": "23cfc39e-4833-435e-a3d3-a2e3ecbcf530",
+          "outcome": "False"
+        },
+        {
+          "sourceActivityId": "23cfc39e-4833-435e-a3d3-a2e3ecbcf530",
+          "targetActivityId": "c66f8fea-42b5-4c70-9841-454cb8b29c72",
+          "outcome": "False"
+        },
+        {
+          "sourceActivityId": "4127928b-7a68-44c4-b846-4d2f19fc57e0",
+          "targetActivityId": "813d027d-3208-4fdc-91ad-c0c330c74b73",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "4127928b-7a68-44c4-b846-4d2f19fc57e0",
+          "targetActivityId": "5bf247b2-7d06-4939-b881-2d53c1816cc2",
+          "outcome": "Error"
+        },
+        {
+          "sourceActivityId": "813d027d-3208-4fdc-91ad-c0c330c74b73",
+          "targetActivityId": "67951340-5708-4059-8766-fcf803262dd8",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "23cfc39e-4833-435e-a3d3-a2e3ecbcf530",
+          "targetActivityId": "4127928b-7a68-44c4-b846-4d2f19fc57e0",
+          "outcome": "True"
+        },
+        {
+          "sourceActivityId": "67951340-5708-4059-8766-fcf803262dd8",
+          "targetActivityId": "7a9d0fc7-3a8f-497f-b91f-1dc15df1857c",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "67951340-5708-4059-8766-fcf803262dd8",
+          "targetActivityId": "7a9d0fc7-3a8f-497f-b91f-1dc15df1857c",
+          "outcome": "Not Found"
+        }
+      ],
+      "id": "3596ed9ad7de462b9b7cd55c1d00a10f"
+    }
+  ],
+  "schedules": []
+}

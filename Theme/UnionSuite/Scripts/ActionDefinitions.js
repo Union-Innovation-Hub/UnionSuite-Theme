@@ -1195,6 +1195,38 @@
   // Category out, at most 20. Its aliases are read by column(), so
   // "Full Name", "FullName" and "FULL_NAME" all match.
   const WORKPLACE_MEMBERS = '$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Manage Case - Contact List - Primary Workplace';
+
+  // A case that isn't about a workplace has no members to list (owner,
+  // 26 November 2026: its box still read "Members at the case's
+  // workplace"). The Case Check IQA says which: one row for the case,
+  // CaseNum (required) in, NoWorkplace out ('true' when
+  // i4u_UT_Cases.PrimaryWorkplaceID is blank, else 'false'; built by the
+  // owner, 26 November 2026). It is read as the pointer or focus
+  // reaches Add party or its section (the section carries the action's
+  // class too), so the box opens with the right words; a read that
+  // fails, finds no row or has no NoWorkplace column leaves it not known,
+  // and the box reads as it always has.
+  const CASE_CHECK = '$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Manage Case - Case Check';
+  const memberPlaceholder = known => known === 'no' ? 'No workplace on this case: use More options…' : 'Members at the case’s workplace…';
+  // 'yes', 'no' or '' (not known), for the case in the address.
+  let caseWorkplace = '';
+  const readCaseWorkplace = once(async () => {
+    const caseNum = new URLSearchParams(location.search).get('CaseNum') || '';
+    if (!/^\d+$/.test(caseNum)) return '';
+    const row = (await query(CASE_CHECK, {CaseNum: caseNum, limit: '1'}))[0];
+    const none = String(column(row, 'NoWorkplace') ?? '').trim().toLowerCase();
+    caseWorkplace = none === 'true' ? 'no' : none === 'false' ? 'yes' : '';
+    return caseWorkplace;
+  });
+  const warmCaseWorkplace = event => {
+    if (event.target?.closest?.('.us-action-cases-add-party')) void readCaseWorkplace().catch(() => {});
+  };
+  // (The guide's builder reads this file with no page to listen on.)
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerover', warmCaseWorkplace, {passive: true});
+    document.addEventListener('focusin', warmCaseWorkplace);
+  }
+
   composer('cases.add-party', {
     label: 'Add party',
     form: {href: ({context}) => page('/Cases_ManageContacts', {CaseID: context.caseId}), title: 'Add party'},
@@ -1202,11 +1234,21 @@
     arrive: 'bottom',
     composer: {
       kind: 'party', label: 'New party', save: 'Add', keepOpen: true,
-      main: {type: 'combobox', name: 'ContactID', label: 'Member at the workplace', placeholder: 'Members at the case’s workplace…', avatars: true,
+      main: {type: 'combobox', name: 'ContactID', label: 'Member at the workplace', placeholder: () => memberPlaceholder(caseWorkplace), avatars: true,
         required: 'Choose a member from the list, or use More options to search everyone.',
         search: async ({term, wrapper}) => {
           const taken = onCase(wrapper);
           const caseNum = new URLSearchParams(location.search).get('CaseNum') || '';
+          // The answer may arrive after the box was built (Add party
+          // pressed at once): the box takes its words then.
+          const known = await readCaseWorkplace().catch(() => '');
+          const input = wrapper?.querySelector('.us-composer [data-name="ContactID"]');
+          if (input && input.placeholder !== memberPlaceholder(known)) input.placeholder = memberPlaceholder(known);
+          // No workplace: nothing to search, so the box only says so. It
+          // opens no list (owner, 26 November 2026: the list's message
+          // covered More options, the button it pointed to).
+          if (input) input.readOnly = known === 'no';
+          if (known === 'no') return [];
           return (await lookup(WORKPLACE_MEMBERS, term, {CaseNum: caseNum, limit: '20'})).map(row => {
             const id = String(column(row, 'ID') ?? '');
             const disabled = taken.has(id);
@@ -1214,7 +1256,8 @@
               meta: [column(row, 'Member Type'), column(row, 'Member Category'), disabled ? 'On the case' : ''].filter(Boolean).join(' · '), disabled};
           });
         },
-        empty: term => (term ? 'No members at this workplace match “' + term + '”.' : 'No other members at this workplace.') + ' More options searches everyone.'},
+        empty: term => caseWorkplace === 'no' ? ''
+          : (term ? 'No members at this workplace match “' + term + '”.' : 'No other members at this workplace.') + ' More options searches everyone.'},
       fields: [],
       submit: (values, context) => send('/cases/quick-add/contact', {CaseID: context.caseId, CaseNum: context.caseNum, ContactID: values.ContactID}),
       saved: 'Party added.', failed: 'The party could not be added. Try again.'
@@ -1902,73 +1945,94 @@
   }
 })();
 
-/* Remove from case (C43; owner, 16 November 2026: "a remove button on the
+/* Remove from case: staff (C43) and parties.
+
+   One engine, two kinds. Styles: the Remove from case rules in
+   US-CONTACT-TILES and US-CASE-PARTIES (zUnionSuite.css), which both kinds
+   share (us-staff-remove, us-staff-undo).
+
+   cases.remove-staff (C43; owner, 16 November 2026: "a remove button on the
    card", with warnings when removing the lead staff member or the last
    staff member on an Individual-access case, both allowed; removal with
-   Undo when there is nothing to warn about). Styles: the Remove from case
-   rules in US-CONTACT-TILES (zUnionSuite.css).
+   Undo when there is nothing to warn about): the theme's trash icon on a
+   staff card, grey until hover or focus like the card's crown and pencil
+   (no danger tone).
 
-   cases.remove-staff: the theme's trash icon on a staff card, grey until
-   hover or focus like the card's crown and pencil (no danger tone).
+   cases.remove-party (owner, 24 November 2026: "is there a remove party
+   from case option? if not, lets create one"): the same trash icon in the
+   Parties tab's preview header, before View profile. The primary party
+   can't be removed: the case's member card, banner and resolution emails
+   all follow them. Their preview has no icon (as it has no Make primary
+   party), and the flow refuses them too. Anyone else, member or employer,
+   goes with Undo; the row closes up in the list and the preview moves to
+   the next party.
 
    1. The check. Pressed, the icon shows the theme's busy spinner while it
       reads the case as it is now, not as the list was drawn (owner: the
       case may have changed through a quick action on the page, or in
-      another tab). STAFF_CHECK, through GET /api/query, has one row per
-      staff member on the case, filtered on CaseNum:
-        Ordinal      the case staff row's ordinal (the card's data-ordinal)
-        IsLead       'true' for the case's lead staff member
-        CaseAccess   the case's Access: Open, Team or Individual (the same
-                     on every row)
-        CanOpen      optional: 'false' for a row that does not let that
-                     person open an Individual case (if delegates don't
-                     count); left out or blank, every row counts
+      another tab). Through GET /api/query, filtered on CaseNum:
+        STAFF_CHECK, one row per staff member on the case:
+          Ordinal      the case staff row's ordinal (the card's data-ordinal)
+          IsLead       'true' for the case's lead staff member
+          CaseAccess   the case's Access: Open, Team or Individual (the same
+                       on every row)
+          CanOpen      optional: 'false' for a row that does not let that
+                       person open an Individual case (if delegates don't
+                       count); left out or blank, every row counts
+        PARTY_CHECK, one row per party on the case:
+          Ordinal      the case contact row's ordinal
+          IsPrimary    'true' for the case's primary party
       Nothing can be removed until the check answers, whether it succeeds
       or fails.
 
    2a. Nothing to warn about: the card closes up at once and a line opens
-      in its place in the Case team (owner, 17 November 2026, as the task
-      added message): "<name> / Removed from the case" with Undo, and a bar
-      that runs down. The save waits until it runs out (UNDO_MS; the
-      countdown and bar pause while the pointer is on the line or the user
-      moves focus into it; the theme focusing Undo as the line opens
-      doesn't count), so Undo only cancels the wait: nothing was saved and
-      nothing is logged (owner: change-log entries cannot be deleted). The
-      ZenToken is stored as the card closes, so the save itself goes at
-      once when it is due. Leaving or hiding the page saves anything still
-      waiting at once (keepalive), on that token: waiting for a new one
-      then, the save was never sent. A failed save brings the card back,
-      with a line under it saying so.
+      in its place in the list (owner, 17 November 2026, as the task added
+      message): "<name> / Removed from the case" with Undo, and a bar that
+      runs down. The save waits until it runs out (UNDO_MS; the countdown
+      and bar pause while the pointer is on the line or the user moves
+      focus into it; the theme focusing Undo as the line opens doesn't
+      count), so Undo only cancels the wait: nothing was saved and nothing
+      is logged (owner: change-log entries cannot be deleted). The ZenToken
+      is stored as the card closes, so the save itself goes at once when it
+      is due. Leaving or hiding the page saves anything still waiting at
+      once (keepalive), on that token: waiting for a new one then, the save
+      was never sent. A failed save brings the card back, with a line under
+      it saying so.
 
    2b. Something to warn about, or the check failed: the card asks on
       itself (no dialog), "Remove <name> from this case?" ("Remove
-      yourself…" for your own card), Cancel focused:
+      yourself…" for your own staff card), Cancel focused. For staff:
         - first, in red: removing yourself from an Individual case, "You'll
           lose access to this case." (it allows for managers and system
           administrators, who keep access);
         - then one amber list: the lead staff member (the case will have no
           lead), and no staff left who can open an Individual case;
         - a failed check says the access couldn't be checked.
-      The card's border takes a hint of danger, the crown and pencil are
+      For a party, only a failed check asks. The card's other controls are
       inert, and the buttons are kept in view. Remove saves straight away
       (it was confirmed); Escape or Cancel puts focus back on the icon.
 
-   2c. The person is no longer on the case (removed in another tab): the
-      card says so with OK, and the list reloads.
+   2c. The person is no longer on the case (removed in another tab), or a
+      party has since been made the primary party: the card says so with
+      OK, and the list reloads.
 
-   The save is the proposed CloudToolz endpoint
-   POST /cases/quick-update/remove-staff {CaseID, CaseNum, StaffID,
-   StaffOrdinal}: it removes the case staff row, clears the case's lead when
-   it was this person, and logs "Staff removed". Then the list re-renders
-   and the banner's Lead staff fact reloads. */
+   The saves are CloudToolz endpoints:
+     POST /cases/quick-update/remove-staff {CaseID, CaseNum, StaffID,
+       StaffOrdinal}: removes the case staff row, clears the case's lead
+       when it was this person, and logs "Staff removed". Then the list
+       re-renders and the banner's Lead staff fact reloads.
+     POST /cases/quick-update/remove-party {CaseID, CaseNum, ContactID,
+       PartyOrdinal}: refuses the primary party, removes the case contact
+       row and logs "Party removed". Then the list re-renders, and so does
+       the Overview's member card ("Also on this case"). */
 (function () {
   'use strict';
   const actions = window.UnionSuiteActions;
   if (!actions?.define) return;
 
   const STAFF_CHECK = '$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Manage Case - Staff Removal Check';
-  const REMOVE = '/cases/quick-update/remove-staff';
-  const UNDO_MS = 6000;
+  const PARTY_CHECK = '$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Manage Case - Party Removal Check';
+  const UNDO_MS = 4000;
 
   const caseId = {from: 'query', parameter: 'CaseID', required: true, validate: value => /^[A-Za-z0-9_-]+$/.test(String(value)) || 'Invalid case ID.'};
   const caseNum = {from: 'query', parameter: 'CaseNum', required: true, validate: value => /^\d+$/.test(String(value)) || 'Invalid case number.'};
@@ -1984,11 +2048,12 @@
   // A row's column by name, whatever its case, spaces or underscores.
   const columnKey = name => String(name).replace(/[\s_]/g, '').toLowerCase();
   const column = (row, name) => row?.[Object.keys(row || {}).find(key => columnKey(key) === columnKey(name))];
+  const text = value => String(value ?? '').trim();
 
-  function element(tag, className, text) {
+  function element(tag, className, content) {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text) node.textContent = text;
+    if (content) node.textContent = content;
     return node;
   }
 
@@ -1998,20 +2063,28 @@
     return node;
   }
 
+  // A list item's result section, or the item itself.
+  const sectionOf = node => node ? node.closest('.QueryTemplateSet > section') || node : null;
+
   // ── The check ───────────────────────────────────────────────
 
-  // The case's staff as they are now (STAFF_CHECK).
-  async function staffNow(caseNumber) {
-    const params = new URLSearchParams({QueryName: STAFF_CHECK, CaseNum: String(caseNumber), offset: '0', limit: '200'});
+  // An IQA's rows for this case, as it is now.
+  async function caseRows(query, caseNumber) {
+    const params = new URLSearchParams({QueryName: query, CaseNum: String(caseNumber), offset: '0', limit: '200'});
     const token = document.querySelector('input[name="__RequestVerificationToken"], input#__RequestVerificationToken')?.value;
     const response = await fetch('/api/query?' + params, {credentials: 'same-origin',
       headers: {Accept: 'application/json', ...(token ? {RequestVerificationToken: token} : {})}});
     if (!response.ok) throw new Error('HTTP ' + response.status);
-    const rows = (await response.json())?.Items?.$values || [];
+    return (await response.json())?.Items?.$values || [];
+  }
+
+  // The case's staff as they are now (STAFF_CHECK).
+  async function staffNow(caseNumber) {
+    const rows = await caseRows(STAFF_CHECK, caseNumber);
     return {
-      access: String(column(rows[0], 'CaseAccess') ?? '').trim().toLowerCase(),
+      access: text(column(rows[0], 'CaseAccess')).toLowerCase(),
       staff: rows.map(row => ({
-        ordinal: String(column(row, 'Ordinal') ?? '').trim(),
+        ordinal: text(column(row, 'Ordinal')),
         lead: isTrue(column(row, 'IsLead')),
         canOpen: !isFalse(column(row, 'CanOpen'))
       }))
@@ -2044,9 +2117,11 @@
     text: "You're removing yourself. If its access is Individual, you won't be able to open it again " +
       "unless you're a manager or system administrator."
   };
+  const PARTY_UNCHECKED = "The case's parties couldn't be checked just now. If someone has made them " +
+    'the primary party, the removal will be refused.';
 
-  // What this removal needs said, from the case as it is now.
-  function findingsFor(name, ordinal, self, now) {
+  // What a staff removal needs said, from the case as it is now.
+  function staffFindings(name, ordinal, self, now) {
     const me = now.staff.find(row => row.ordinal === ordinal);
     const othersWhoCanOpen = now.staff.filter(row => row.ordinal !== ordinal && row.canOpen).length;
     const individual = now.access === 'individual';
@@ -2056,14 +2131,14 @@
     return {alert: self && individual ? SELF : null, warnings};
   }
 
-  // ── The question (2b) and the notice that someone has gone (2c) ──
+  // ── The question (2b) and the notices (2c) ──────────────────
 
   // The loud alert: its own heading, in danger red, first.
-  function alertBlock({title, text}) {
+  function alertBlock({title, text: body}) {
     const block = element('div', 'us-staff-remove__alert');
-    const body = element('div');
-    body.append(element('strong', '', title), element('span', '', text));
-    block.append(icon('ti-alert-octagon'), body);
+    const content = element('div');
+    content.append(element('strong', '', title), element('span', '', body));
+    block.append(icon('ti-alert-octagon'), content);
     return block;
   }
 
@@ -2080,24 +2155,25 @@
 
   // A box on the card, with its buttons. Resolves with the pressed
   // button's value; Escape is the first (safe) one. While it shows, the
-  // card's border takes a hint of danger and its other controls are inert.
-  function askOnCard(card, trigger, label, lines, choices) {
+  // card's other controls are inert (and, on a staff card, its border takes
+  // a hint of danger).
+  function askOnCard(kind, card, trigger, label, lines, choices) {
     const box = element('div', 'us-staff-remove');
     box.setAttribute('role', 'group');
     box.setAttribute('aria-label', label);
     const row = element('div', 'us-staff-remove__buttons');
-    const buttons = choices.map(({text, value, danger}) => {
-      const button = element('button', 'TextButton ' + (danger ? 'DangerButton' : 'us-outline-button'), text);
+    const buttons = choices.map(({text: caption, value, danger}) => {
+      const button = element('button', 'TextButton ' + (danger ? 'DangerButton' : 'us-outline-button'), caption);
       button.type = 'button';
       button.dataset.value = String(value);
       row.append(button);
       return button;
     });
     box.append(...lines, row);
-    const locked = [...card.querySelectorAll('.us-contact-tile__actions > :is(button, a)')].filter(node => node !== trigger && !node.inert);
+    const locked = [...card.querySelectorAll(kind.controls)].filter(node => node !== trigger && !node.inert);
     locked.forEach(node => { node.inert = true; });
     card.setAttribute('data-us-staff-removing', '');
-    card.append(box);
+    kind.place(card, box);
     buttons[0].focus({preventScroll: true});
     box.scrollIntoView?.({block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth'});
     return new Promise(resolve => {
@@ -2114,21 +2190,24 @@
     });
   }
 
-  function question(text, name) {
+  function question(parts, name) {
     const line = element('p', 'us-staff-remove__question');
-    line.append(...text(element('strong', '', name)));
+    line.append(...parts(element('strong', '', name)));
     return line;
   }
 
+  const notOnCase = who => question(strong => [strong, ' no longer on this case. It was changed somewhere else.'], who);
+
   // ── Removal with Undo (2a) ──────────────────────────────────
 
-  // Removals waiting out their Undo, by case staff ordinal.
+  // Removals waiting out their Undo, by kind and ordinal.
   const waiting = new Map();
+  const waitKey = (kind, ordinal) => kind.key + ':' + ordinal;
 
   // What a screen reader hears. The line below is new to the page, and a
   // live region added along with its text is often not read.
   let live = null;
-  function say(text) {
+  function say(message) {
     if (!live?.isConnected) {
       live = element('p', 'sr-only');
       live.setAttribute('role', 'status');
@@ -2136,21 +2215,21 @@
       document.body.append(live);
     }
     live.textContent = '';
-    requestAnimationFrame(() => { live.textContent = text; });
+    requestAnimationFrame(() => { live.textContent = message; });
   }
 
-  // The line that takes the card's place in the Case team, as a saved
-  // entry's holding row takes its place in a list (owner, 17 November
-  // 2026: "similar to the task added message"): the name, what happened,
-  // one button and, while the removal waits, a bar that runs down.
+  // The line that takes the card's place in the list, as a saved entry's
+  // holding row takes its place in a list (owner, 17 November 2026:
+  // "similar to the task added message"): the name, what happened, one
+  // button and, while the removal waits, a bar that runs down.
   function undoLine(name, status, {label, run}, tone) {
     const line = element('div', 'us-staff-undo' + (tone ? ' us-staff-undo--' + tone : ''));
-    const text = element('span', 'us-staff-undo__text');
-    text.append(element('strong', 'us-staff-undo__name', name), element('span', 'us-staff-undo__status', status));
+    const content = element('span', 'us-staff-undo__text');
+    content.append(element('strong', 'us-staff-undo__name', name), element('span', 'us-staff-undo__status', status));
     const button = element('button', 'us-staff-undo__button', label);
     button.type = 'button';
     button.addEventListener('click', run);
-    line.append(icon(tone === 'error' ? 'ti-alert-circle' : 'ti-user-minus'), text, button);
+    line.append(icon(tone === 'error' ? 'ti-alert-circle' : 'ti-user-minus'), content, button);
     if (!tone) {
       const timer = element('span', 'us-staff-undo__timer');
       timer.setAttribute('aria-hidden', 'true');
@@ -2187,7 +2266,7 @@
   }
 
   // The card's result section closes up, then stays hidden.
-  async function hideItem(item) {
+  async function hideItem(kind, item) {
     if (!reducedMotion() && item.animate) {
       const height = item.getBoundingClientRect().height;
       item.style.overflow = 'hidden';
@@ -2198,50 +2277,46 @@
       item.style.removeProperty('overflow');
     }
     item.hidden = true;
+    kind.hidden?.(item);
   }
 
-  function showItem(item) {
+  // Back in the list; returns what should take focus.
+  function showItem(kind, item) {
     item.hidden = false;
     if (!reducedMotion() && item.animate) item.animate([{opacity: 0}, {opacity: 1}], {duration: 180, easing: EASE});
+    return kind.shown(item);
   }
 
   // Sent on the ZenToken stored when the removal was confirmed
   // (removeWithUndo), so it starts at once: as the page closes, a call that
   // first waited for a new token was never sent. Without a usable prepared
   // token it goes the usual way, storing a new one first.
-  function save(context, {keepalive = false} = {}) {
+  function save(kind, context, {keepalive = false} = {}) {
     const api = window.UnionSuiteAgreements;
     if (!api?.cloudToolz) return Promise.reject(new Error('The CloudToolz call (UnionSuiteAgreements) is unavailable.'));
-    const init = {method: 'POST', keepalive,
-      body: JSON.stringify({CaseID: context.caseId, CaseNum: context.caseNum, StaffID: context.staffId, StaffOrdinal: context.ordinal})};
-    return api.sendPreparedCloudToolz?.(REMOVE, init) || api.cloudToolz(REMOVE, init);
+    const init = {method: 'POST', keepalive, body: JSON.stringify(kind.body(context))};
+    return api.sendPreparedCloudToolz?.(kind.endpoint, init) || api.cloudToolz(kind.endpoint, init);
   }
 
-  // After a save: the list as it is now, and the banner's Lead staff fact.
-  function afterSave(env) {
-    window.UnionSuiteBannerFacts?.reload?.();
-    return env.refresh.originReport();
-  }
-
-  async function removeWithUndo(env, card, name) {
+  async function removeWithUndo(kind, env, name) {
     const ordinal = String(env.context.ordinal);
-    const item = card.closest('.QueryTemplateSet > section') || card;
-    const entry = {env, item, name, line: null, timer: 0, state: 'waiting'};
-    waiting.set(ordinal, entry);
+    const key = waitKey(kind, ordinal);
+    const item = kind.item(ordinal);
+    if (!item) return;
+    const entry = {kind, env, item, name, ordinal, line: null, timer: 0, state: 'waiting'};
+    waiting.set(key, entry);
     // Confirmed: store the ZenToken now, so the save can go at once later,
     // even as the page closes (save). If this fails, save stores a new one.
     window.UnionSuiteAgreements?.prepareCloudToolz?.()
-      .catch(error => console.warn('[cases.remove-staff] The ZenToken could not be stored in advance:', error.message));
+      .catch(error => console.warn('[' + kind.key + '] The ZenToken could not be stored in advance:', error.message));
 
     const undo = () => {
       if (entry.state !== 'waiting') return;
       entry.state = 'undone';
       clearTimeout(entry.timer);
-      waiting.delete(ordinal);
+      waiting.delete(key);
       entry.line.remove();
-      const current = currentItem(ordinal) || entry.item;
-      showItem(current);
-      current.querySelector('.us-action-cases-remove-staff')?.focus({preventScroll: true});
+      showItem(kind, kind.item(ordinal) || entry.item)?.focus({preventScroll: true});
       say(name + ' is back on the case.');
     };
     const line = entry.line = undoLine(name, 'Removed from the case', {label: 'Undo', run: undo});
@@ -2253,7 +2328,7 @@
       clearTimeout(entry.timer);
       line.removeAttribute('data-held');
       restartTimer(line);
-      entry.timer = setTimeout(() => commit(ordinal), UNDO_MS);
+      entry.timer = setTimeout(() => commit(key), UNDO_MS);
     };
     const hold = reason => { holds.add(reason); clearTimeout(entry.timer); line.setAttribute('data-held', ''); };
     const release = reason => { if (holds.delete(reason) && !holds.size && entry.state === 'waiting') run(); };
@@ -2266,9 +2341,9 @@
     });
 
     // The card closes up and the line opens in its place.
-    await hideItem(item);
+    await hideItem(kind, item);
     if (entry.state !== 'waiting') return;
-    (currentItem(ordinal) || item).after(line);
+    (kind.item(ordinal) || item).after(line);
     openLine(line);
     say(name + ' removed from the case. Undo is available for a few seconds.');
     run();
@@ -2280,35 +2355,29 @@
     placingFocus = false;
   }
 
-  // The card for an ordinal in the list now (the list may have re-rendered).
-  function currentItem(ordinal) {
-    const card = document.querySelector('.us-case-staff ' + CARD + '[data-us-contact-ordinal="' + CSS.escape(ordinal) + '"]');
-    return card ? card.closest('.QueryTemplateSet > section') || card : null;
-  }
-
-  async function commit(ordinal, {keepalive = false} = {}) {
-    const entry = waiting.get(ordinal);
+  async function commit(key, {keepalive = false} = {}) {
+    const entry = waiting.get(key);
     if (!entry || entry.state !== 'waiting') return;
+    const {kind, ordinal, line} = entry;
     entry.state = 'saving';
     clearTimeout(entry.timer);
-    const line = entry.line;
     // Saving: the line stays, without its Undo, until the list reloads.
     line.setAttribute('data-saving', '');
     line.querySelector('.us-staff-undo__button').disabled = true;
     try {
-      const response = await save(entry.env.context, {keepalive});
+      const response = await save(kind, entry.env.context, {keepalive});
       if (response && response.ok === false) throw new Error('HTTP ' + response.status);
-      waiting.delete(ordinal);
+      waiting.delete(key);
       if (keepalive) return;
-      await afterSave(entry.env);
+      await kind.afterSave(entry.env);
       closeLine(line);
     } catch (error) {
-      waiting.delete(ordinal);
-      console.error('[cases.remove-staff] The removal could not be saved:', error);
+      waiting.delete(key);
+      console.error('[' + kind.key + '] The removal could not be saved:', error);
       if (keepalive) return;
       // The card comes back, with the line under it saying why.
-      const current = currentItem(ordinal) || entry.item;
-      showItem(current);
+      const current = kind.item(ordinal) || entry.item;
+      showItem(kind, current);
       const failed = undoLine(entry.name, "Couldn't be removed. Check your connection and try again.",
         {label: 'Dismiss', run: () => closeLine(failed)}, 'error');
       line.remove();
@@ -2319,7 +2388,7 @@
 
   // Leaving or hiding the page saves what is still waiting, at once.
   function flushAll() {
-    [...waiting.keys()].forEach(ordinal => commit(ordinal, {keepalive: true}));
+    [...waiting.keys()].forEach(key => commit(key, {keepalive: true}));
   }
   // Guarded: build tools and tests load this file without a page.
   globalThis.document?.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll(); });
@@ -2329,11 +2398,12 @@
   // out its Undo, and drops the line that stood in for it: hide the card
   // again and put the line back in its place.
   globalThis.document?.addEventListener?.('us:query-template-refreshed', () => {
-    waiting.forEach((entry, ordinal) => {
+    waiting.forEach(entry => {
       if (entry.state !== 'waiting') return;
-      const item = currentItem(ordinal);
+      const item = entry.kind.item(entry.ordinal);
       if (!item) return;
       item.hidden = true;
+      entry.kind.hidden?.(item);
       entry.item = item;
       if (entry.line && item.nextElementSibling !== entry.line) item.after(entry.line);
     });
@@ -2345,45 +2415,31 @@
   // false ends the action (cancelled, already gone, or removing with Undo,
   // which saves later by itself). One press per card at a time.
   const busy = new WeakMap();
-  function press(env) {
+  function press(kind, env) {
     const trigger = env.trigger;
-    const card = trigger?.closest(CARD);
-    if (!card) return Promise.resolve(window.confirm('Remove this staff member from the case?'));
+    const card = kind.card(trigger);
+    if (!card) return Promise.resolve(window.confirm(kind.confirmText));
     if (busy.has(card)) return busy.get(card);
-    const name = card.getAttribute('data-us-contact-name') || 'this person';
     const ordinal = String(env.context.ordinal);
-    const me = signedInId();
-    const self = !!me && me === String(card.getAttribute('data-us-contact-id') || '');
-    const who = self ? 'yourself' : name;
+    const name = kind.name(card, ordinal);
 
     const pending = (async () => {
-      let found;
-      try {
-        const now = await staffNow(env.context.caseNum);
-        if (!now.staff.some(row => row.ordinal === ordinal)) {
-          await askOnCard(card, trigger, 'Remove ' + name, [
-            question(strong => [strong, ' no longer on this case. It was changed somewhere else.'], self ? 'You are' : name + ' is')
-          ], [{text: 'OK', value: false}]);
-          env.refresh.originReport();
-          return false;
-        }
-        found = findingsFor(name, ordinal, self, now);
-      } catch (error) {
-        console.warn('[cases.remove-staff] The staff check failed:', error.message);
-        const lead = isTrue(card.getAttribute('data-us-contact-lead'));
-        found = {alert: self ? SELF_UNCHECKED : null, warnings: [...(lead ? [LEAD(name, self)] : []), UNCHECKED]};
+      const found = await kind.assess({env, card, name, ordinal});
+      if (found.notice) {
+        await askOnCard(kind, card, trigger, 'Remove ' + name, [found.notice], [{text: 'OK', value: false}]);
+        env.refresh.originReport();
+        return false;
       }
-
       if (!found.alert && !found.warnings.length) {
-        removeWithUndo(env, card, name);
+        removeWithUndo(kind, env, name);
         return false;
       }
       const lines = [
-        question(strong => ['Remove ', strong, ' from this case?'], who),
+        question(strong => ['Remove ', strong, ' from this case?'], found.who || name),
         ...(found.alert ? [alertBlock(found.alert)] : []),
         ...(found.warnings.length ? [warningBlock(found.warnings)] : [])
       ];
-      const answer = await askOnCard(card, trigger, 'Remove ' + name, lines,
+      const answer = await askOnCard(kind, card, trigger, 'Remove ' + name, lines,
         [{text: 'Cancel', value: false}, {text: 'Remove', value: true, danger: true}]);
       if (!answer && card.isConnected) trigger.focus({preventScroll: true});
       return answer;
@@ -2392,27 +2448,135 @@
     return pending;
   }
 
-  // The card closes up and fades; the list's re-render then drops it.
-  async function closeUp(card) {
-    const item = card?.closest('.QueryTemplateSet > section') || card;
-    if (item) await hideItem(item);
+  function define(kind) {
+    actions.define(kind.key, {
+      className: 'us-action-' + kind.key.replace(/\./g, '-'),
+      owner: 'UnionSuite',
+      source: 'ActionDefinitions.js:' + kind.key,
+      presentation: kind.presentation,
+      context: kind.context,
+      action: {type: 'function', recordKey: ['caseId', 'ordinal'],
+        confirm: env => press(kind, env),
+        // A confirmed question saves now; its warnings were the second look.
+        run: async ({context}) => {
+          const response = await save(kind, context);
+          if (response && response.ok === false) throw new Error('HTTP ' + response.status);
+          // The card closes up and fades; the list's re-render then drops it.
+          const item = kind.item(String(context.ordinal));
+          if (item) await hideItem(kind, item);
+        },
+        refresh: {when: 'success', run: env => kind.afterSave(env)},
+        successMessage: 'Removed from the case.'}
+    });
   }
 
-  actions.define('cases.remove-staff', {
-    className: 'us-action-cases-remove-staff',
-    owner: 'UnionSuite',
-    source: 'ActionDefinitions.js:cases.remove-staff',
+  // ── Staff (C43) ─────────────────────────────────────────────
+
+  define({
+    key: 'cases.remove-staff',
+    endpoint: '/cases/quick-update/remove-staff',
     presentation: {label: 'Remove from case', icon: 'trash', default: 'button', row: 'icon', menu: 'menu-item'},
     context: {caseId, caseNum, ordinal: rowOrdinal, staffId},
-    action: {type: 'function', recordKey: ['caseId', 'ordinal'],
-      confirm: env => press(env),
-      // A confirmed question saves now; its warnings were the second look.
-      run: async ({context, trigger}) => {
-        const response = await save(context);
-        if (response && response.ok === false) throw new Error('HTTP ' + response.status);
-        await closeUp(trigger?.closest(CARD));
-      },
-      refresh: {when: 'success', run: afterSave},
-      successMessage: 'Removed from the case.'}
+    body: context => ({CaseID: context.caseId, CaseNum: context.caseNum, StaffID: context.staffId, StaffOrdinal: context.ordinal}),
+    confirmText: 'Remove this staff member from the case?',
+    // The card asked on is the staff card; the question goes at its foot.
+    card: trigger => trigger?.closest(CARD),
+    controls: '.us-contact-tile__actions > :is(button, a)',
+    place: (card, box) => card.append(box),
+    name: card => card.getAttribute('data-us-contact-name') || 'this person',
+    // The card for an ordinal in the list now (the list may have re-rendered).
+    item: ordinal => sectionOf(document.querySelector('.us-case-staff ' + CARD + '[data-us-contact-ordinal="' + CSS.escape(ordinal) + '"]')),
+    shown: item => item.querySelector('.us-action-cases-remove-staff'),
+    // After a save: the list as it is now, and the banner's Lead staff fact.
+    afterSave: env => {
+      window.UnionSuiteBannerFacts?.reload?.();
+      return env.refresh.originReport();
+    },
+    assess: async ({env, card, name, ordinal}) => {
+      const me = signedInId();
+      const self = !!me && me === String(card.getAttribute('data-us-contact-id') || '');
+      const who = self ? 'yourself' : name;
+      try {
+        const now = await staffNow(env.context.caseNum);
+        if (!now.staff.some(row => row.ordinal === ordinal)) return {notice: notOnCase(self ? 'You are' : name + ' is')};
+        return {who, ...staffFindings(name, ordinal, self, now)};
+      } catch (error) {
+        console.warn('[cases.remove-staff] The staff check failed:', error.message);
+        const lead = isTrue(card.getAttribute('data-us-contact-lead'));
+        return {who, alert: self ? SELF_UNCHECKED : null, warnings: [...(lead ? [LEAD(name, self)] : []), UNCHECKED]};
+      }
+    }
+  });
+
+  // ── Parties ─────────────────────────────────────────────────
+
+  // The party's row in the list. Its preview (where the icon is) has been
+  // moved out of the row into the panel's preview pane (US-CASE-PARTIES).
+  const partyRow = ordinal => document.querySelector('.us-parties .us-party[data-us-contact-ordinal="' + CSS.escape(ordinal) + '"]');
+
+  define({
+    key: 'cases.remove-party',
+    endpoint: '/cases/quick-update/remove-party',
+    presentation: {label: 'Remove from case', icon: 'trash', default: 'icon', row: 'icon', menu: 'menu-item'},
+    context: {caseId, caseNum, ordinal: rowOrdinal,
+      contactId: {
+        // The icon's own row while its preview is still inside it, as it is
+        // when a tab's content first arrives; the list's row once the
+        // preview has moved to the pane. Not partyRow alone: the list has
+        // no us-parties class until its section preset expands, the engine
+        // reads this before then, and it doesn't read a resolver again
+        // (26 November 2026: the icon stayed disabled after a tab switch).
+        resolve: ({trigger}) => (trigger.closest('.us-party') ||
+          document.querySelector('.us-party[data-us-contact-ordinal="' + CSS.escape(trigger.getAttribute('data-ordinal') || '') + '"]'))
+          ?.getAttribute('data-us-contact-id') ?? null,
+        required: true,
+        validate: value => /^[A-Za-z0-9_-]+$/.test(String(value)) || 'Invalid party ID.'
+      }},
+    body: context => ({CaseID: context.caseId, CaseNum: context.caseNum, ContactID: context.contactId, PartyOrdinal: context.ordinal}),
+    confirmText: 'Remove this party from the case?',
+    // The card asked on is the preview's; the question goes under its head.
+    card: trigger => trigger?.closest('.us-case-member'),
+    controls: ':is(.us-case-member__actions > :is(button, a), .us-party__make-primary)',
+    place: (card, box) => {
+      const head = card.querySelector(':scope > .us-case-member__head');
+      if (head) head.after(box);
+      else card.append(box);
+    },
+    name: (card, ordinal) => text(partyRow(ordinal)?.querySelector('.us-party__name')?.textContent) ||
+      text(card.querySelector('.us-case-member__name-text')?.textContent) || 'this party',
+    item: ordinal => sectionOf(partyRow(ordinal)),
+    // The preview moves on to the next party while this one is hidden, and
+    // back to this one when it returns.
+    hidden: () => window.UnionSuiteCaseParties?.refresh?.(),
+    shown: item => {
+      const row = item.matches('.us-party') ? item : item.querySelector('.us-party');
+      if (row) window.UnionSuiteCaseParties?.show?.(row);
+      return row?.querySelector('.us-party__select');
+    },
+    // After a save: the list as it is now, and the Overview's member card,
+    // which names the other parties.
+    afterSave: async env => {
+      await env.refresh.originReport();
+      if (document.querySelector('[data-us-case-member]')) await env.refresh.queryTemplate('[data-us-case-member]');
+    },
+    assess: async ({env, card, name, ordinal}) => {
+      try {
+        const rows = await caseRows(PARTY_CHECK, env.context.caseNum);
+        const now = rows.find(row => text(column(row, 'Ordinal')) === ordinal);
+        if (!now) return {notice: notOnCase(name + ' is')};
+        if (isTrue(column(now, 'IsPrimary'))) {
+          return {notice: question(strong => [strong, ' the primary party now, and the primary party can’t be removed. ' +
+            'Make someone else the primary party first.'], name + ' is')};
+        }
+        return {alert: null, warnings: []};
+      } catch (error) {
+        console.warn('[cases.remove-party] The party check failed:', error.message);
+        const pane = card.closest('.us-parties__preview');
+        if (isTrue(pane?.getAttribute('data-us-contact-lead'))) {
+          return {notice: question(strong => [strong, ' the primary party, who can’t be removed. Make someone else the primary party first.'], name + ' is')};
+        }
+        return {alert: null, warnings: [PARTY_UNCHECKED]};
+      }
+    }
   });
 })();

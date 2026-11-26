@@ -61,7 +61,7 @@
   // ParentTagName). Its ParentTagOrdinal filter is optional but defaults
   // to 0, which returns nothing: sent blank, it returns every subtype
   // (dev tenant, 2 November 2026).
-  const SUBTYPES_QUERY = '$/_i4u_/Core/Cases/Layouts v2/API - Value List - Subtypes';
+  const SUBTYPES_QUERY = '$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Value List - Subtypes';
 
   const NORMAL_PRIORITY = '3';
   const NOTE_PREFIX = 'Created from Note: ';

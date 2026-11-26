@@ -21,7 +21,8 @@
    - Tags and Subtags (the case note tags);
    - attachments: each file uploads as it is added, and picks its own
      attachment tags behind Add tags; the saved ones are listed;
-   - Access as buttons (Open, Team, Individual) with what each means;
+   - Access as buttons (Open, Team, Individual) with what each means, on
+     a note only (a task has no access setting);
    - checks the form before BeyondFormz sends anything, and closes the
      popup once it saved: {saved: true, Ordinal} (Cancel or Esc: {cancel:
      true}). Ctrl+Enter saves. There is no Save and add another.
@@ -269,31 +270,40 @@
     return !!select && ![...select.options].some(option => /^option-\d+-$/.test(option.value));
   }
 
+  // Runs `run` once the list is in, and again whenever BeyondFormz changes
+  // its options: a list can also start with no options at all and be filled
+  // after this script has run (dev tenant, 19 November 2026: Access drew no
+  // buttons). `run` may change the options itself (a blank row, placeholders
+  // removed), so the options it leaves are taken as already handled.
   function whenFilled(select, run) {
     if (!select) {
       return;
     }
-    if (filled(select)) {
+    const optionValues = () => [...select.options].map(option => option.value).join('\n');
+    let handled = null;
+    function runIfChanged() {
+      if (!filled(select) || optionValues() === handled) {
+        return;
+      }
       run();
+      handled = optionValues();
+    }
+
+    new MutationObserver(() => setTimeout(() => {
+      runIfChanged();
+      if (filled(select) && waitingLists.delete(select)) {
+        revealWhenReady();
+      }
+    }, 0)).observe(select, {childList: true});
+
+    if (filled(select)) {
+      runIfChanged();
       return;
     }
     waitingLists.add(select);
-    const observer = new MutationObserver(() => {
-      if (!filled(select)) {
-        return;
-      }
-      observer.disconnect();
-      setTimeout(() => {
-        run();
-        waitingLists.delete(select);
-        revealWhenReady();
-      }, 0);
-    });
-    observer.observe(select, {childList: true});
     // A list that never loads still lets the form show.
     setTimeout(() => {
       if (waitingLists.delete(select)) {
-        observer.disconnect();
         revealWhenReady();
       }
     }, SHOW_ANYWAY_AFTER);
@@ -861,6 +871,7 @@
   accessGroup.className = 'us-bf-segmented';
   accessGroup.setAttribute('role', 'radiogroup');
   accessGroup.setAttribute('aria-labelledby', accessLabel.id);
+  accessGroup.style.display = 'none';
   access.after(accessGroup);
   const accessHint = document.createElement('p');
   accessHint.className = 'us-bf-hint';
@@ -887,6 +898,10 @@
       accessGroup.appendChild(choice);
       return choice;
     });
+    // No buttons until the list is in: no empty box, no hint.
+    // (Inline display, as the theme's segmented style outranks [hidden].)
+    accessGroup.style.display = accessButtons.length ? '' : 'none';
+    accessHint.style.display = accessButtons.length ? '' : 'none';
     chooseAccess([...access.options].some(option => option.value === wantedAccess) ? wantedAccess : 'Open', false);
   }
 
@@ -965,6 +980,8 @@
 
     reveal(dueField, task);
     reveal(wrapper('PrimaryStaffLead'), task);
+    // A task has no access setting (owner, 19 November 2026): see the save.
+    reveal(accessField, !task);
     setRequired('DueDate', false);
     setRequired('PrimaryStaffLead', false);
 
@@ -1118,6 +1135,11 @@
     if (kind === 'note') {
       setFlag(false);
       $(staff).val('').trigger('change');
+    }
+    // A task has no access setting: a new one is Open, and a saved note
+    // turned into a task keeps the access it had, so it is never widened.
+    if (kind === 'task') {
+      access.value = wantedAccess;
     }
     composeDeadline();
     describeTags();

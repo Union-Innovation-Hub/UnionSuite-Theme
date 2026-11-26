@@ -48,7 +48,11 @@
                     FollowUpRequired, FollowUpDate and FollowUpActioned, and
                     shows the theme's follow-up badge. Tasks are notes with a
                     follow-up (owner, 9 October 2026), so they are here too:
-                    no Tasks source.
+                    no Tasks source. An opened card leads with Edit note, or
+                    Edit task for a follow-up, before View full details
+                    (owner, 19 November 2026: notes took three clicks to
+                    edit), both opening /Cases_CreateNote (data-record-edit,
+                    data-record-edit-task).
        Notes Details   Additional-Staff, Additional-Members: who the note is
                     assigned to; blank lines are left out.
        Emails Sent  type email, always outgoing: sent from iMIS through the
@@ -87,7 +91,7 @@
   data-us-activity-days="0" data-us-activity-limit="10" data-us-activity-page="10"
   data-us-activity-load-all data-us-activity-filters-open>
   <ul class="us-activity__sources" hidden>
-    <li data-source="notes" data-query="Notes" data-details="Notes Details" data-type="note" data-history="#notes" data-restricted="Restricted" data-record-popup="true"></li>
+    <li data-source="notes" data-query="Notes" data-details="Notes Details" data-type="note" data-history="#notes" data-restricted="Restricted" data-record-popup="true" data-record-edit="cases.edit-note" data-record-edit-task="cases.edit-task"></li>
     <li data-source="emails-sent" data-query="Emails Sent" data-details="Emails Sent Details" data-type="email" data-direction="out" data-comms-recipients="$/_i4u_/Core/Shared/API - Communication Details"></li>
     <li data-source="emails-logged" data-query="Emails Logged" data-details="Emails Logged Details" data-type="email" data-record-actions="agreements.view-attachment agreements.download-attachment"></li>
     <li data-source="meetings" data-query="Meetings" data-details="Meetings Details" data-detail-label="Description" data-type="meeting" data-history="#meetings" data-record-popup="true"></li>

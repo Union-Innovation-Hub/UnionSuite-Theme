@@ -185,7 +185,9 @@ const MESSAGE = (tone, html) => `'<div class="${tone === 'error' ? 'AsiError Asi
    opens.
    ====================================================================== */
 
-const MEMBER_WORKPLACES_IQA = '$/_i4u_/Core/Cases/Layouts v2/API - Create Case - Member Workplaces';
+// In the case folder since the 5 November move (dev tenant, 19 November
+// 2026: the Layouts v2 path answers "not found").
+const MEMBER_WORKPLACES_IQA = '$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Create Case - Member Workplaces';
 
 const prefill = assemble('create-case-prefill', [
   ['EndpointData', 'HTTP Endpoint', build.endpoint('/Cases/US/Create-Case-Staff/Prefill'), 0, 0],

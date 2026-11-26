@@ -34,7 +34,7 @@ sources, never the export:
 | `preview.html` / `preview.js` | A stand-in for BeyondFormz's renderer that runs the built export's scripts on sample flow answers (`?prefill=today|new`, `&from=member|note`, `&save=ok|partial|fail`, `&scheme=light|dark`, `&ID=` for no member). Not BeyondFormz: check the real form after importing |
 
 **What the form does:** Type, Subtype (every enabled subtype, read once
-from `$/_i4u_/Core/Cases/Layouts v2/API - Value List - Subtypes` through
+from `$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Value List - Subtypes` through
 `GET /api/query`, shown for the chosen types; see below), Date of
 incident (no later than today, so the picker greys out later days; a
 Today chip under it, and Clear date while it has a date, as the task
@@ -68,7 +68,7 @@ opens:
 
 - `ReqVals`: `UnionTemplate.FormFields`, Cases / CreateCaseStaff.
 - `Member` {Name, ID}: `$/_i4u_/Core/Cases/Value Lists/Case - Form Data/GetContactInfo`. Only with an `ID` on the page: without one the member and jobs lookups are skipped (asked with a blank ID they returned their first row, "(Erased) (Erased)"; 29 October 2026), and the form draws a member line only for the page's own `ID`.
-- `Workplaces`: `$/_i4u_/Core/Cases/Layouts v2/API - Create Case - Member Workplaces`
+- `Workplaces`: `$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Create Case - Member Workplaces`
   (built by the owner, 29 October 2026; prompt `Member ID`, required;
   checked through `/api/query` for 100020 and 104038: one active job each,
   with Workplace ID, Workplace Name, Workplace Type, Member Job Status, Job
@@ -89,7 +89,7 @@ Not yet: the member's type and standing on the for line (needs an IQA by
 member ID).
 
 **Subtypes (2 November 2026):** the form reads
-`$/_i4u_/Core/Cases/Layouts v2/API - Value List - Subtypes` (Ordinal,
+`$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Value List - Subtypes` (Ordinal,
 TagName, TagStatus, ParentTagOrdinal, ParentTagName) once as it starts,
 in place of the hidden `SubTypeSession` button and `Cases/SetSessionStorage`
 (both removed). The IQA's `ParentTagOrdinal` filter is optional but keeps

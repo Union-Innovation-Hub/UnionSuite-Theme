@@ -137,10 +137,13 @@
         el.innerHTML = '';
         list.forEach(([value, label, selected]) => el.add(new Option(label, value, selected, selected)));
       };
-      fill((field.values || []).map(v => [v.value, v.label, v.selected]));
+      // ?lists=empty: IQA and flow lists start with no options at all, not
+      // the builder's placeholders (Access on the dev tenant, 19 November 2026).
+      const fed = field.iqaPathWithParameters || field.executeFlow;
+      fill(fed && params.get('lists') === 'empty' ? [] : (field.values || []).map(v => [v.value, v.label, v.selected]));
       // IQA and flow lists arrive after the injected script has run, as on
       // the dev tenant (29 October 2026).
-      if (field.iqaPathWithParameters || field.executeFlow) {
+      if (fed) {
         setTimeout(() => fill(LISTS[field.name] || []), 400);
       }
     } else {

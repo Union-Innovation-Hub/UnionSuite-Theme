@@ -52,6 +52,8 @@ const EXPECT = [
   ['who is responsible for this case', 'change-the-lead-staff'],
   ['take an organiser off the case', 'remove-staff'],
   ['I put the wrong person on the case team', 'remove-staff'],
+  ['take the employer off this case', 'remove-a-party'],
+  ['I added the wrong member to the parties', 'remove-a-party'],
   ['change her role to case manager', 'change-staff-role'],
   ['send an email to the members', 'email-the-parties'],
   ['see old emails', 'see-the-case-history'],

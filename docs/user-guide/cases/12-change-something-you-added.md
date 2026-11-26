@@ -17,3 +17,5 @@ related: [add-a-note, add-and-complete-tasks, add-a-meeting, upload-an-attachmen
 3. Make your change and save.
 
 The list updates when the form closes.
+
+> **Tip:** On the **Activity** tab, select a note's card and press **Edit note** (or **Edit task**). There's no need to switch to Notes or the Details view first.

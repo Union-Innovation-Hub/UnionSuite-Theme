@@ -61,7 +61,10 @@ moves text already written.
 7. **Attachments** and **Access**. Each new attachment picks its own
    attachment tags (the attachment tag list, not the note tags), behind
    *Add tags* as Details is behind *Add details*. A saved one shows its tags,
-   which change through the attachment's own quick edit.
+   which change through the attachment's own quick edit. Access shows on a
+   note only: a task has no access setting (owner, 19 November 2026). A new
+   task saves as Open; a saved note turned into a task keeps its access, so
+   it is never widened; editing a task leaves its access as it was.
 
 Saving closes the popup: there is no Save and add another. Every change is
 logged against the case (`LogChangesToIMIS`), as the case flows log: an Add
@@ -97,7 +100,9 @@ theme's `zUnionSuite.css` with these `us-bf-*` additions (18 November 2026).
 To try it first: build, start the `static-node` preview and open
 `/prototypes/wip/note-task-form/beyondformz/preview.html`
 (`?Type=task`, `?Ordinal=9874` to edit a task, `?Ordinal=9902` to edit a
-note, `?save=ok|warn|fail`, `?scheme=dark`).
+note, `?save=ok|warn|fail`, `?scheme=dark`, `?tags=none` for an empty
+Note Tags list, `?lists=empty` for lists that start with no options, as
+Access does on dev).
 
 ## The form
 
@@ -123,7 +128,7 @@ note to edit.
 | Completed | `Actioned` 1 or 0 | Drawn by the script |
 | What was done | `ActionedNotes` | |
 | Attachments | `Files`: `[{UploadName, Uuid, TagOrdinals}]` | The script uploads each file as it is added (below) |
-| Access | `Access` | `…/Case - Form Data/Case Value List - Access Level`, drawn as buttons |
+| Access | `Access` | `…/Case - Form Data/Case Value List - Access Level`, drawn as buttons; notes only |
 
 **Attachments.** The old form used BeyondFormz's file field and Zidebar's
 save. This form draws its own drop zone so each file can carry its own tags.
@@ -193,7 +198,7 @@ the note's (owner, 18 November 2026). Both flows check, in order:
      (`$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Access Check - Case Staff`
      answers Granted);
    - otherwise by the case's Access: **Open**, anyone; **Team** or
-     **Individual**, the case team role (`…/UnionSuite/Manage Case/API - User Roles`, which reads `i4u_UT_UserRoles`);
+     **Individual**, the case team role (`…/UnionSuite/Manage Case/API - User Roles`, which reads the `_I4u_UT_UserRoles` business object);
      anything else, no one.
 3. **The note** (editing), by its own Access (owner, 18 November 2026):
    - sysadmin and manager always;
@@ -215,7 +220,7 @@ Two, copies of the case type lists for note tags (owner, 18 November 2026):
   the note tags, shaped like `Case Value List - CaseTags` (BeyondFormz fills
   the Tags list from it).
 - `$/_i4u_/Core/Cases/Value Lists/Case - Form Data/API - Value List - Note Subtags`:
-  the note subtags, shaped like `$/_i4u_/Core/Cases/Layouts v2/API - Value
+  the note subtags, shaped like `$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Value
   List - Subtypes`: `Ordinal`, `TagName`, `TagStatus` (yes/no; false is not
   offered) and `ParentTagOrdinal`, with an optional `ParentTagOrdinal` filter
   that returns every row when blank.

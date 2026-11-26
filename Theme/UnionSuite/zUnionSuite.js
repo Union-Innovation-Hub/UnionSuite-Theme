@@ -1808,7 +1808,12 @@ SOFTWARE.
     const element = state.element, definition = state.definition, p = definition?.presentation;
     // A menu holds menu items: an unconfigured command, or one without a
     // menu presentation, would otherwise draw as an outline button there.
-    const mode = p?.[state.placement] || (state.placement === 'menu' ? 'menu-item' : p?.default || 'button');
+    // An authored data-us-action-mode (button, icon, link or menu-item) sets
+    // this control's mode in place of its placement's: the activity feed's
+    // Edit note, a labelled button inside a template row (19 November 2026).
+    const authoredMode = element.getAttribute('data-us-action-mode');
+    const mode = (['button','icon','link','menu-item'].includes(authoredMode) && authoredMode) ||
+      p?.[state.placement] || (state.placement === 'menu' ? 'menu-item' : p?.default || 'button');
     const label = (p?.useAuthoredLabel && state.originalLabel) || p?.label || state.original['aria-label'] || state.original.title || state.originalLabel || 'Action';
     // An authored data-us-action-icon (an icon as presentation.icon takes)
     // sets this control's icon in place of the definition's, so one
@@ -2140,12 +2145,14 @@ SOFTWARE.
        failed                    shown when the save fails
      }
    }
-   field: {type, name, label, placeholder, required (its message), shownBy
+   field: {type, name, label, placeholder (text, or function (context) read
+   as the composer is built), required (its message), shownBy
    (a checkbox's name: shown, and required, only while it is ticked),
    width ('grow'), showLabel (a bar text, date, time or select field: the
    label shows beside it), options (select: labels, {value, label} pairs,
    or function (context) resolving to either, read when the composer is
-   built), search({term, wrapper}) and empty(term), preload(context)
+   built), search({term, wrapper}) and empty(term) (its text when nothing
+   matches; no text, and the list stays shut), preload(context)
    (combobox: starts reading its list as the composer opens)
    (combobox: resolves [{value, name, meta, disabled}]), avatars (combobox),
    limit (combobox: the most options shown; search resolves every match,
@@ -2211,19 +2218,22 @@ SOFTWARE.
   // two show and hide together.
   const LABELLED = ['text', 'date', 'time', 'select'];
 
-  function fieldHtml(field, id, main) {
-    const control = controlHtml(field, id, main);
+  function fieldHtml(field, id, main, context) {
+    const control = controlHtml(field, id, main, context);
     if (!field.showLabel || main || !LABELLED.includes(field.type)) return control;
     const shown = field.shownBy ? ` data-shown-by="${escape(field.shownBy)}" hidden` : '';
     return `<label class="us-composer__labelled" for="${id}"${shown}>` +
       `<span class="us-composer__caption">${escape(field.label)}</span>${control}</label>`;
   }
 
-  function controlHtml(field, id, main) {
+  function controlHtml(field, id, main, context) {
     const classes = 'us-composer__field us-composer__field--' + field.type + (field.width === 'grow' ? ' us-composer__field--grow' : '');
     const shown = field.shownBy ? ` data-shown-by="${escape(field.shownBy)}" hidden` : '';
+    // A placeholder that depends on the record is a function of the context,
+    // read as the composer is built (Add party: a case with no workplace).
+    const placeholder = typeof field.placeholder === 'function' ? field.placeholder(context || {}) : field.placeholder;
     const attributes = `id="${id}" data-name="${escape(field.name)}" aria-label="${escape(field.label)}"${shown}` +
-      (field.placeholder ? ` placeholder="${escape(field.placeholder)}"` : '');
+      (placeholder ? ` placeholder="${escape(placeholder)}"` : '');
     const mainClass = main ? ' us-composer__main' : '';
     switch (field.type) {
       case 'textarea':
@@ -2285,9 +2295,9 @@ SOFTWARE.
     composer.hidden = true;
     composer.setAttribute('role', 'group');
     composer.setAttribute('aria-label', config.label);
-    composer.innerHTML = fieldHtml(config.main, id, true) +
+    composer.innerHTML = fieldHtml(config.main, id, true, context) +
       '<div class="us-composer__bar">' +
-      (config.fields || []).map((field, index) => fieldHtml(field, id + '-' + index, false)).join('') +
+      (config.fields || []).map((field, index) => fieldHtml(field, id + '-' + index, false, context)).join('') +
       '<p class="us-composer__message" role="status"></p>' +
       `<button type="button" class="TextButton us-outline-button us-composer__more ${actionClass(key + '-form')}">More options</button>` +
       '<button type="button" class="TextButton us-outline-button us-composer__cancel">Cancel</button>' +
@@ -2966,6 +2976,12 @@ SOFTWARE.
     const list = listOf(input);
     const avatars = fieldSpec(input)?.avatars;
     list.replaceChildren();
+    // Nothing to list and nothing to say (empty() gave no text): the list
+    // stays shut, so it doesn't cover the buttons under the field.
+    if (!options.length && !emptyText) {
+      closeOptions(input.closest('.us-composer'));
+      return;
+    }
     if (!options.length) {
       const empty = document.createElement('li');
       empty.className = 'us-composer__option is-empty';
@@ -5596,8 +5612,12 @@ SOFTWARE.
      person, so a screen reader hears what changed;
    - keeps a choice the search hides until another is made, and picks again
      when an in-place refresh replaces the rows.
+   - leaves out a row whose section is hidden (Remove from case, waiting
+     out its Undo; 24 November 2026): the preview moves on to the next
+     party and the scope line stops counting it. show(row) chooses a row
+     again when Undo brings it back.
    The actions (cases.set-primary-party, cases.email-parties,
-   cases.add-party) are in Scripts/ActionDefinitions.js, not here. Without the script
+   cases.add-party, cases.remove-party) are in Scripts/ActionDefinitions.js, not here. Without the script
    every row stays a plain card and the details stay hidden. */
 (function () {
   'use strict';
@@ -5641,8 +5661,12 @@ SOFTWARE.
     state.shown = {row, button, detail};
   }
 
+  // A row whose section is hidden is on its way out (Remove from case,
+  // waiting out its Undo): it is neither chosen nor counted.
+  const present = row => !row.closest('section')?.hidden;
+
   function firstChoice(set) {
-    const list = rows(set);
+    const list = rows(set).filter(present);
     return list.find(row => /^(true|1)$/i.test(row.getAttribute('data-us-contact-lead') || '')) || list[0];
   }
 
@@ -5665,7 +5689,7 @@ SOFTWARE.
     // Rows replaced by a refresh: the shown detail belongs to a row that
     // is gone, so choose again.
     state.set = set;
-    if (state.shown && !set.contains(state.shown.row)) {
+    if (state.shown && (!set.contains(state.shown.row) || !present(state.shown.row))) {
       release(state);
       state.pane.replaceChildren();
     }
@@ -5673,7 +5697,7 @@ SOFTWARE.
       const row = firstChoice(set);
       if (row) choose(state, row);
     }
-    state.pane.hidden = !rows(set).length;
+    state.pane.hidden = !rows(set).some(present);
     syncChecks(state);
     scope(state);
   }
@@ -5747,7 +5771,7 @@ SOFTWARE.
 
   function scope(state) {
     if (!state.note) return;
-    const total = rows(state.set).length;
+    const total = rows(state.set).filter(present).length;
     const shown = shownRows(state).length;
     let text;
     if (!total) text = '';
@@ -5860,7 +5884,17 @@ SOFTWARE.
     if (records.some(relevant)) schedule();
   }).observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ['class']});
 
-  window.UnionSuiteCaseParties = Object.freeze({refresh, version: '1.0'});
+  // Shows a row's party in the preview (Remove from case's Undo brings a
+  // party back and shows them again).
+  function show(row) {
+    const state = row && states.get(row.closest(SELECTOR));
+    if (!state || !present(row)) return;
+    choose(state, row);
+    state.pane.hidden = false;
+    scope(state);
+  }
+
+  window.UnionSuiteCaseParties = Object.freeze({refresh, show, version: '1.1'});
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh);
   else refresh();
@@ -10491,6 +10525,9 @@ SOFTWARE.
      Blank values are left out; ISO dates read "1 Jan 2026"; true/false Yes/No.
    - Tone-<same name> (success, warning, danger, info) shows that fact as a
      badge, for example Tone-Priority beside Additional-Priority.
+   - Icon-<same name> puts a Tabler icon before that fact: its name, "lock"
+     or "ti-lock" (owner, 19 November 2026: Access with a padlock). Only a
+     name is read, never markup: values stay text.
    Filter: data-us-facts-filter names the IQA filter. Its value is
    data-us-facts-value, or else the page URL parameter of the same name.
    A failed or empty query leaves the details row out. */
@@ -10505,6 +10542,9 @@ SOFTWARE.
   const PREFIX = /^additional[-_]/i;
   const TONE = /^tone[-_]/i;
   const TONES = ['success', 'warning', 'danger', 'info'];
+  const ICON = /^icon[-_]/i;
+  // A Tabler icon's name, with or without its ti- prefix.
+  const ICON_NAME = /^(?:ti-)?([a-z0-9]+(?:-[a-z0-9]+)*)$/;
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const loaded = new WeakMap();
   let queued = false;
@@ -10608,7 +10648,9 @@ SOFTWARE.
         const rest = column.replace(PREFIX, '');
         const toneEntry = entries.find(([other]) => TONE.test(other) && other.replace(TONE, '').toLowerCase() === rest.toLowerCase());
         const tone = text(toneEntry?.[1]).toLowerCase();
-        return {label: label(rest), value: value(raw), tone: TONES.includes(tone) ? tone : ''};
+        const iconEntry = entries.find(([other]) => ICON.test(other) && other.replace(ICON, '').toLowerCase() === rest.toLowerCase());
+        const icon = text(iconEntry?.[1]).toLowerCase().match(ICON_NAME)?.[1] || '';
+        return {label: label(rest), value: value(raw), tone: TONES.includes(tone) ? tone : '', icon};
       })
       .filter(fact => fact.label && fact.value);
 
@@ -10621,13 +10663,18 @@ SOFTWARE.
         const term = document.createElement('dt');
         term.textContent = fact.label;
         const definition = document.createElement('dd');
+        // The icon (Icon-<name>) leads the value, inside the badge if toned.
+        const holder = fact.tone ? document.createElement('span') : definition;
+        if (fact.icon) {
+          const icon = document.createElement('i');
+          icon.className = 'ti ti-' + fact.icon + ' us-banner__fact-icon';
+          icon.setAttribute('aria-hidden', 'true');
+          holder.append(icon);
+        }
+        holder.append(document.createTextNode(fact.value));
         if (fact.tone) {
-          const badge = document.createElement('span');
-          badge.className = 'us-banner__badge us-banner__badge--' + fact.tone;
-          badge.textContent = fact.value;
-          definition.append(badge);
-        } else {
-          definition.textContent = fact.value;
+          holder.className = 'us-banner__badge us-banner__badge--' + fact.tone;
+          definition.append(holder);
         }
         item.append(term, definition);
         list.append(item);
@@ -22547,6 +22594,11 @@ SOFTWARE.
    actions' buttons in the opened card, each with data-ordinal = the
    ActivityKey, and every Data-<name> column the IQA returns (Data-us-file-
    id) is a data-<name> attribute on the card for them to read.
+   Record edit (19 November 2026): data-record-edit="cases.edit-note" on a
+   source puts that action's labelled button (Edit note) in the opened
+   card, before View full details, with data-ordinal = the ActivityKey;
+   data-record-edit-task="cases.edit-task" is the key for a row that is a
+   follow-up task (FollowUpRequired). Closing the popup refreshes the feed.
    Sent emails (21 October 2026): data-comms-recipients="<IQA path>" on a
    source shows, under the opened card's details, the send's results and
    recipients as the agreement Communications panel does (US-COMMS-
@@ -22656,6 +22708,12 @@ SOFTWARE.
     return root.pathname.replace(/\/+$/, '') + '/api/';
   }
 
+  // A theme action key (cases.edit-note), or '' for anything else.
+  function actionKey(value) {
+    const key = text(value);
+    return /^[a-z][\w-]*(?:\.[\w-]+)+$/i.test(key) ? key : '';
+  }
+
   // Links from query data: same-site pages only (no javascript: or other schemes).
   function safeUrl(value) {
     const raw = text(value);
@@ -22737,6 +22795,12 @@ SOFTWARE.
         // data-record-actions: theme action keys whose buttons the opened
         // card shows, each with data-ordinal set to the record's key.
         recordActions: text(item.dataset.recordActions).split(/\s+/).filter(key => /^[a-z][\w-]*(?:\.[\w-]+)+$/i.test(key)),
+        // data-record-edit: a theme action key whose labelled button leads
+        // the opened card's buttons; data-record-edit-task, the key for a
+        // record that is a follow-up task (the case notes: Edit note, Edit
+        // task).
+        recordEdit: actionKey(item.dataset.recordEdit),
+        recordEditTask: actionKey(item.dataset.recordEditTask) || actionKey(item.dataset.recordEdit),
         // data-comms-recipients="<IQA path>": a sent email's recipients and
         // delivery in the opened card, as the agreement Communications
         // panel shows them (US-COMMS-RECIPIENTS).
@@ -23613,8 +23677,19 @@ SOFTWARE.
       });
       detail.append(actions);
     }
+    // data-record-edit: Edit note (Edit task for a follow-up task), a
+    // labelled button drawn by the theme's action engine, leading the row
+    // View full details shares.
+    const editKey = row.task ? row.source.recordEditTask : row.source.recordEdit;
+    const more = el('p', 'us-record__more us-record__more--actions');
+    if (editKey) {
+      const edit = el('button', 'us-record__edit SmallButton us-action-' + editKey.replace(/\./g, '-'));
+      edit.type = 'button';
+      edit.dataset.ordinal = row.key;
+      edit.dataset.usActionMode = 'button';
+      more.append(edit);
+    }
     if (row.recordUrl) {
-      const more = el('p', 'us-record__more');
       // data-record-label (and data-record-icon, a Tabler class) on the
       // source: emails read View email, with an eye.
       const open = el('a', 'TextButton SmallButton us-outline-button', row.source.recordLabel || 'View full details');
@@ -23625,8 +23700,8 @@ SOFTWARE.
         open.addEventListener('click', event => openRecordPopup(event, open, row));
       }
       more.append(open);
-      detail.append(more);
     }
+    if (more.childElementCount) detail.append(more);
 
     const card = el('div', 'us-record__card');
     card.append(head, detail);
