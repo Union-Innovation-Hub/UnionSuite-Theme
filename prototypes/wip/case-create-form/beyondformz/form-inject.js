@@ -61,7 +61,13 @@
   // ParentTagName). Its ParentTagOrdinal filter is optional but defaults
   // to 0, which returns nothing: sent blank, it returns every subtype
   // (dev tenant, 2 November 2026).
-  const SUBTYPES_QUERY = '$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Value List - Subtypes';
+  // The case forms' value lists are in one folder (owner, 27 November 2026).
+  const FORM_DATA = '$/_i4u_/Core/Cases/UnionSuite/Form Data/';
+  const SUBTYPES_QUERY = FORM_DATA + 'API - Value List - Case Subtypes';
+  // The workbenches a case can go to (Workbench Name and its ordinal, or
+  // value and label as the other lists). No rows, and the form has no
+  // Workbench field.
+  const WORKBENCHES_QUERY = FORM_DATA + 'API - Value List - Workbench';
 
   const NORMAL_PRIORITY = '3';
   const NOTE_PREFIX = 'Created from Note: ';
@@ -431,13 +437,59 @@
     const badge = member.Standing
       ? ' <span class="us-badge us-badge--' + escapeHtml(tone) + '">' + escapeHtml(member.Standing) + '</span>'
       : '';
-    const details = [member.ID ? 'Member ' + member.ID : '', member.MemberType]
+    const extras = badge +
+      (member.StandingNote ? '<span class="us-bf-for__note">' + escapeHtml(member.StandingNote) + '</span>' : '');
+    const icons = window.UnionSuiteIcons;
+    // The whole line is the IQA's when it gives one (API - Get Contact
+    // Details' Label; owner, 27 November 2026): "103841 Stark Enterprise -
+    // [[us-building]] Employer". A [[name]] in it is one of the theme's own
+    // icons (US-ICONS), as in a panel title; an unknown name draws nothing.
+    // The text before the first icon is the record, so it reads strongest.
+    const line = String(member.Label || '').replace(/\s+/g, ' ').trim();
+    if (line) {
+      forLine.innerHTML = '<span>For</span>' + extras;
+      const before = forLine.children[1] || null;
+      line.split(/(\[\[[a-z0-9]+(?:-[a-z0-9]+)*\]\])/).forEach((part, index) => {
+        const token = part.match(/^\[\[(.+)\]\]$/);
+        if (token) {
+          if (icons && /^us-/.test(token[1]) && icons.has(token[1])) {
+            const kind = document.createElement('span');
+            kind.className = 'us-taskbar__result-kind';
+            kind.appendChild(icons.create(token[1]));
+            forLine.insertBefore(kind, before);
+          }
+          return;
+        }
+        if (part.trim() === '') {
+          return;
+        }
+        const text = document.createElement(index === 0 ? 'strong' : 'span');
+        text.textContent = part.trim();
+        forLine.insertBefore(text, before);
+      });
+      forLine.hidden = false;
+      return;
+    }
+    // No Label: the line is put together here, "Member" before the ID.
+    const label = 'Member';
+    const details = [member.ID ? label + ' ' + member.ID : '', member.MemberType]
       .filter(Boolean)
       .map(escapeHtml)
       .join(' · ');
     forLine.innerHTML = '<span>For</span> <strong>' + escapeHtml(member.Name) + '</strong>' +
-      (details ? '<span>· ' + details + '</span>' : '') + badge +
-      (member.StandingNote ? '<span class="us-bf-for__note">' + escapeHtml(member.StandingNote) + '</span>' : '');
+      (details ? '<span>· ' + details + '</span>' : '') + extras;
+    // The taskbar search's icon for a workplace or a person, before the
+    // name: the prefill's Icon, only when it names one of the theme's own
+    // icons (US-ICONS). A name, never markup.
+    const iconName = String(member.Icon || '').trim();
+    if (icons && /^us-[a-z0-9-]+$/.test(iconName) && icons.has(iconName)) {
+      const kind = document.createElement('span');
+      kind.className = 'us-taskbar__result-kind';
+      kind.setAttribute('role', 'img');
+      kind.setAttribute('aria-label', label);
+      kind.appendChild(icons.create(iconName));
+      forLine.querySelector('strong').before(kind);
+    }
     forLine.hidden = false;
   }
 
@@ -928,6 +980,7 @@
       LeadStaffName: hasValue(lead) ? chosenText(lead) : '',
       AssignMeName: assignMeBox.checked && mine ? mine.textContent.replace(/ \(you\)$/, '') : '',
       WorkplaceName: workplace && hasValue(workplace) ? chosenText(workplace) : '',
+      WorkbenchName: workbench && hasValue(workbench) ? chosenText(workbench) : '',
       PriorityName: priority ? chosenText(priority) : ''
     };
     Object.keys(names).forEach(name => {
@@ -1111,6 +1164,53 @@
     revealWhenReady();
   }
 
+  /* ---------- Workbench ---------- */
+
+  /* Shown only when the workbenches IQA returns rows (owner, 27 November
+     2026): a site with no workbenches has no field. It starts closed and
+     opens when the list arrives; a FormFields rule can still hide it or
+     make it required. Optional: the first option is no workbench. */
+  const workbench = control('CaseWorkBench');
+  const workbenchField = wrapper('CaseWorkBench');
+  if (workbench && workbenchField) {
+    workbench.innerHTML = '';
+    workbenchField.classList.add('us-bf-reveal');
+    workbenchField.setAttribute('data-closed', '');
+  }
+
+  function loadWorkbenches() {
+    if (!workbench || !workbenchField) {
+      return;
+    }
+    const token = document.getElementById('__RequestVerificationToken');
+    fetch('/api/query?' + new URLSearchParams({QueryName: WORKBENCHES_QUERY, limit: '500'}), {
+      credentials: 'same-origin',
+      headers: {Accept: 'application/json', RequestVerificationToken: token ? token.value : ''}
+    })
+      .then(response => {
+        if (!response.ok) {
+          throw new Error('HTTP ' + response.status);
+        }
+        return response.json();
+      })
+      .then(data => {
+        const options = ((data && data.Items && data.Items.$values) || [])
+          .map(row => ({
+            value: column(row, 'value', 'Workbench Ordinal', 'Workbench Odinal', 'Ordinal'),
+            label: column(row, 'label', 'Workbench Name', 'Name')
+          }))
+          .filter(option => option.value != null && String(option.value).trim() !== '' && option.label);
+        if (!options.length) {
+          return;
+        }
+        workbench.innerHTML = '<option value="">No workbench</option>' + options
+          .map(option => '<option value="' + escapeHtml(option.value) + '">' + escapeHtml(option.label) + '</option>')
+          .join('');
+        workbenchField.removeAttribute('data-closed');
+      })
+      .catch(error => console.warn('Create case: the workbenches IQA failed (' + error.message + '), so Workbench is not shown.'));
+  }
+
   /* ---------- Start ---------- */
 
   form.setAttribute('data-us-loading', '');
@@ -1120,6 +1220,7 @@
     revealForm();
   }, SHOW_ANYWAY_AFTER);
   loadSubTypes();
+  loadWorkbenches();
 
   window.usCreateCase = {prefill, created};
 

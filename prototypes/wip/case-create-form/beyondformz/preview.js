@@ -16,8 +16,12 @@
   const state = {
     prefill: pick('prefill', ['today', 'new']),
     from: pick('from', ['member', 'note']),
+    // &for=organisation: the prefill names an organisation (ContactLabel).
+    party: pick('for', ['member', 'organisation']),
     save: pick('save', ['ok', 'partial', 'fail']),
-    scheme: pick('scheme', ['light', 'dark'])
+    scheme: pick('scheme', ['light', 'dark']),
+    // &workbenches=none: the workbenches IQA returns no rows (no field).
+    workbenches: pick('workbenches', ['some', 'none'])
   };
   document.documentElement.setAttribute('data-us-color-scheme', state.scheme);
 
@@ -70,7 +74,9 @@
       // As flows/build-flows.cjs's prefill answers (29 October 2026).
       return {
         ReqVals: RULES,
-        Member: {Name: 'Priya Natarajan', ID: '20544'},
+        Member: state.party === 'organisation'
+          ? {Name: 'Northside Distribution Pty Ltd', ID: '20544', Label: '20544 Northside Distribution Pty Ltd  - [[us-building]] Employer', Icon: 'us-building', MemberType: 'Employer'}
+          : {Name: 'Priya Natarajan', ID: '20544', Label: '20544 Priya Natarajan - [[us-person]] Regular Member', Icon: 'us-person', MemberType: 'Regular Member'},
         Note: state.from === 'note' ? {Note: NOTE, CreatedOn: '2026-10-28'} : null,
         Workplaces: [
           {WorkplaceID: '4101', 'Workplace Name': 'Dandenong DC – night shift', Employer: 'Northside Distribution Pty Ltd', Classification: 'Storeperson Grade 2', 'Member Job Status': 'Active', 'Job Start Date': '2020-03-02'},
@@ -259,7 +265,12 @@
       return pageFetch(url, options);
     }
     log('GET ' + decodeURIComponent(String(url)));
-    const body = JSON.stringify({Items: {$values: SUBTYPES}, Count: SUBTYPES.length, HasNext: false});
+    const workbenches = state.workbenches === 'none' ? [] : [
+      {'Workbench Name': 'Logistics', 'Workbench Odinal': 3},
+      {'Workbench Name': 'Health', 'Workbench Odinal': 8}
+    ];
+    const rows = decodeURIComponent(String(url).replace(/\+/g, ' ')).includes('API - Value List - Workbench') ? workbenches : SUBTYPES;
+    const body = JSON.stringify({Items: {$values: rows}, Count: rows.length, HasNext: false});
     return new Promise(resolve => setTimeout(() => resolve(new Response(body, {status: 200})), 300));
   };
 

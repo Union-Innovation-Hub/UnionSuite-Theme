@@ -185,9 +185,13 @@ const MESSAGE = (tone, html) => `'<div class="${tone === 'error' ? 'AsiError Asi
    opens.
    ====================================================================== */
 
-// In the case folder since the 5 November move (dev tenant, 19 November
-// 2026: the Layouts v2 path answers "not found").
-const MEMBER_WORKPLACES_IQA = '$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Create Case - Member Workplaces';
+// The case forms' IQAs, in one folder (owner, 27 November 2026). Member
+// Workplaces was Manage Case/API - Create Case - Member Workplaces; Get
+// Contact Details replaces Value Lists/Case - Form Data/GetContactInfo for
+// this form (Add party's flow still reads that one).
+const FORM_DATA = '$/_i4u_/Core/Cases/UnionSuite/Form Data/';
+const MEMBER_WORKPLACES_IQA = FORM_DATA + 'API - Value List - Member Workplaces';
+const CONTACT_DETAILS_IQA = FORM_DATA + 'API - Get Contact Details';
 
 const prefill = assemble('create-case-prefill', [
   ['EndpointData', 'HTTP Endpoint', build.endpoint('/Cases/US/Create-Case-Staff/Prefill'), 0, 0],
@@ -220,7 +224,7 @@ String(activities.EndpointData.Output().Body.MemberID ?? '').trim() !== ''
 `), 0, 2],
 
   ['IQA_Member', 'IQA: Member', build.iqa(
-    '$/_i4u_/Core/Cases/Value Lists/Case - Form Data/GetContactInfo',
+    CONTACT_DETAILS_IQA,
     `'&parameter=' + activities.EndpointData.Output().Body.MemberID`, 1), 1, 2],
 
   // The member's jobs by their ID (prompt Member ID). If it cannot be read,
@@ -264,7 +268,18 @@ if (!note && passed && passed.Note) {
 
 return {
   ReqVals: rules,
-  Member: contact ? {Name: contact.Name, ID: memberId} : null,
+  // From API - Get Contact Details (owner, 27 November 2026). Label: the
+  // form's whole "For" line as the IQA writes it, "<ID> <Name> -
+  // [[<icon>]] <Type>" (the [[us-building]] or [[us-person]] is drawn as
+  // the theme's icon). Left blank, the form puts the line together from
+  // Name, ID, Icon and MemberType.
+  Member: contact ? {
+    Name: String(contact.Name ?? '').trim(),
+    ID: memberId,
+    Label: String(contact.Label ?? contact.ContactLabel ?? '').trim(),
+    Icon: String(contact.Icon ?? contact.ContactIcon ?? '').trim(),
+    MemberType: String(contact.MemberType ?? '').trim()
+  } : null,
   Workplaces: jobs,
   Note: note
 };
@@ -322,6 +337,8 @@ var newCase = {
   date: text(body.DateIncident),
   // Blank: not chosen. 0: not about a workplace.
   workplace: text(body.PrimaryWorkplaceID),
+  // The workbench's ordinal (i4u_UT_Cases.Workbench is a number), or blank.
+  workbench: /^\d+$/.test(text(body.CaseWorkBench)) ? text(body.CaseWorkBench) : '',
   priority: text(body.CasePriority),
   access: access,
   status: text(body.CaseStatus) || 'New',
@@ -339,6 +356,7 @@ var newCase = {
     lead: text(body.LeadStaffName),
     me: text(body.AssignMeName),
     workplace: text(body.WorkplaceName),
+    workbench: text(body.WorkbenchName),
     priority: text(body.PriorityName)
   }
 };
@@ -435,6 +453,8 @@ const PARTLY_SAVED_STEPS = [
   ['SQL_Case', 'the case in CloudToolz'],
   ['iMIS_Contact', 'the member as a party'],
   ['SQL_Contact', 'the member as a party in CloudToolz'],
+  ['iMIS_Workbench', 'the workbench'],
+  ['SQL_Workbench', 'the workbench in CloudToolz'],
   ['iMIS_Lead', 'the lead staff member'],
   ['SQL_Lead', 'the lead staff member in CloudToolz'],
   ['iMIS_Me', 'you as staff'],
@@ -461,7 +481,7 @@ return {
 `), 1, 2],
 
   ['IQA_Contact', 'IQA: Get Contact Info', build.iqa(
-    '$/_i4u_/Core/Cases/Value Lists/Case - Form Data/GetContactInfo',
+    CONTACT_DETAILS_IQA,
     `'&parameter=' + ${NEW}.memberId`, 1), 0, 3],
 
   ['Response_LookupFailed', 'HTTP Response - Lookup Failure', build.respond(`
@@ -635,6 +655,31 @@ INSERT INTO [Cases].[i4u_UT_Cases_Contacts] (
     ['@LocalTimestamp', `${PREP}.Timestamp`]
   ])), 0, 9],
 
+  // Workbench (owner, 27 November 2026): only when one was chosen, so a
+  // case without one is saved exactly as before. After the member is on
+  // the case, so a failure here leaves a usable case.
+  ['IF_Workbench', 'IF: Workbench Chosen', build.when(`${NEW}.workbench !== ''`), 3, 9],
+
+  ['iMIS_Workbench', 'iMIS Update - i4u_UT_Cases (workbench)', build.updateSingle('i4u_UT_Cases', mapping([
+    ['Workbench', `${NEW}.workbench`]
+  ]), CASE_ORDINAL), 3, 10],
+
+  // The CloudToolz table may not have the column on every site: without
+  // it the step does nothing (the statement is only compiled when it has).
+  ['SQL_Workbench', 'SQL: CT Update - i4u_UT_Cases (workbench)', build.sql(`
+IF COL_LENGTH('Cases.i4u_UT_Cases', 'Workbench') IS NOT NULL
+  EXEC sp_executesql
+    N'UPDATE [Cases].[i4u_UT_Cases] SET Workbench = TRY_CAST(@Workbench AS int) WHERE Ordinal = TRY_CAST(@Ordinal AS int)',
+    N'@Workbench varchar(20), @Ordinal varchar(20)',
+    @Workbench = @Workbench,
+    @Ordinal = @Ordinal;
+
+SELECT 1 AS Done;
+`, sqlParameters([
+    ['@Workbench', `${NEW}.workbench`],
+    ['@Ordinal', CASE_ORDINAL]
+  ])), 3, 11],
+
   ['IF_Lead', 'IF: Lead Chosen', build.when(`${NEW}.lead !== ''`), 0, 10],
   ...staffSteps('Lead', 'Lead', `${NEW}.lead`, 'Primary', 10),
 
@@ -800,6 +845,7 @@ var logBody = {
     "DateOfIncident": newCase.date,
     "PrimaryParty": String(contact.Name ?? '') + ' (' + newCase.memberId + ')',
     "Workplace": newCase.workplace === '0' ? 'Not about a workplace' : named(newCase.names.workplace, newCase.workplace),
+    "Workbench": named(newCase.names.workbench, newCase.workbench),
     "LeadStaff": named(newCase.names.lead, newCase.lead),
     "AssignedStaff": newCase.assignMe ? named(newCase.names.me, newCase.me) : '',
     "Priority": named(newCase.names.priority, newCase.priority),
@@ -896,7 +942,13 @@ return {
   ['SQL_Case', 'Error', 'Response_PartlySaved'],
   ['iMIS_Contact', 'True', 'SQL_Contact'],
   ['iMIS_Contact', 'False', 'Response_PartlySaved'],
-  ['SQL_Contact', 'Done', 'IF_Lead'],
+  ['SQL_Contact', 'Done', 'IF_Workbench'],
+  ['IF_Workbench', 'True', 'iMIS_Workbench'],
+  ['IF_Workbench', 'False', 'IF_Lead'],
+  ['iMIS_Workbench', 'True', 'SQL_Workbench'],
+  ['iMIS_Workbench', 'False', 'Response_PartlySaved'],
+  ['SQL_Workbench', 'Done', 'IF_Lead'],
+  ['SQL_Workbench', 'Error', 'Response_PartlySaved'],
   ['SQL_Contact', 'Error', 'Response_PartlySaved'],
 
   ['IF_Lead', 'True', 'iMIS_Lead'],

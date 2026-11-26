@@ -54,7 +54,9 @@ function field(type, name, settings) {
   return {...base, ...cleared, type, name, ...settings};
 }
 
-const IQA = '$/_i4u_/Core/Cases/Value Lists/Case - Form Data/';
+// The case forms' value lists, in one folder (owner, 27 November 2026; they
+// were in $/_i4u_/Core/Cases/Value Lists/Case - Form Data/ under older names).
+const IQA = '$/_i4u_/Core/Cases/UnionSuite/Form Data/';
 
 // The us-bf-* styles are the theme's (zUnionSuite.css, US-BEYOND-FORMS).
 const inject = read('form-inject.js');
@@ -84,7 +86,7 @@ const FIELDS = [
     className: 'form-control row-2 col-md-6',
     multiple: true,
     required: true,
-    iqaPathWithParameters: IQA + 'Case Value List - CaseTags'
+    iqaPathWithParameters: IQA + 'API - Value List - Case Types'
   }),
   field('select', 'CaseSubTypes', {
     label: 'Subtype',
@@ -124,20 +126,32 @@ const FIELDS = [
     label: 'Who can see it',
     className: 'form-control row-5 col-md-6',
     required: true,
-    iqaPathWithParameters: IQA + 'Case Value List - Access Level'
+    iqaPathWithParameters: IQA + 'API - Value List - Case Access Level'
   }),
   field('select', 'CasePriority', {
     label: 'Priority',
     className: 'form-control row-5 col-md-6',
     required: true,
-    iqaPathWithParameters: IQA + 'Case Value List - Priority'
+    iqaPathWithParameters: IQA + 'API - Value List - Priority'
   }),
 
   field('select', 'CaseStaffMembers', {
     label: 'Lead staff member',
     className: 'form-control row-6 col-md-6',
     required: false,
-    iqaPathWithParameters: IQA + 'Get Staff Members'
+    iqaPathWithParameters: IQA + 'API - Value List - Staff Members'
+  }),
+  // Workbench (owner, 27 November 2026): filled by the form's script from
+  // API - Value List - Workbench, and shown only when that list has rows.
+  // Named as the FormFields rules name it (CaseWorkBench).
+  field('select', 'CaseWorkBench', {
+    label: 'Workbench',
+    className: 'form-control row-6 col-md-6',
+    multiple: false,
+    required: false,
+    useCloudToolzUrlforExecuteFlow: false,
+    activateAsTriggerForDependentControls: false,
+    values: [{label: 'Option 1', value: 'option-1-', selected: false}]
   }),
 
   // A new case is New; the FormFields rules leave hidden fields alone.

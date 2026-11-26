@@ -51,6 +51,19 @@ the checks on Create, the chosen names for the change log
 success. An `Error` answer (nothing saved) or a `Partial` one (saved, with
 a step missing; its message links the case) keeps the form open.
 
+**The form's IQAs (27 November 2026)** are all in `$/_i4u_/Core/Cases/UnionSuite/Form Data/`
+(owner: one folder for the case forms' value lists, each with a description
+saying where it is used): `API - Value List - Case Types`, `- Case Subtypes`,
+`- Case Access Level`, `- Priority`, `- Staff Members`, `- Member Workplaces`,
+`- Workbench`, and `API - Get Contact Details`.
+
+**Workbench (27 November 2026)** is back, as `CaseWorkBench` beside Lead
+staff: the script fills it from `API - Value List - Workbench` (Workbench
+Name and its ordinal, or `value` and `label`) and keeps it closed when
+that returns no rows. The create flow saves it only when one is chosen
+(`i4u_UT_Cases.Workbench`, a number; CloudToolz only if its table has the
+column). The earlier form asked for it and never saved it.
+
 ## The flows (`flows/`)
 
 `node flows/build-flows.cjs <flowz-export.json> [output.json]` builds both
@@ -67,8 +80,8 @@ part but the rules is left out if it cannot be read, so the form still
 opens:
 
 - `ReqVals`: `UnionTemplate.FormFields`, Cases / CreateCaseStaff.
-- `Member` {Name, ID}: `$/_i4u_/Core/Cases/Value Lists/Case - Form Data/GetContactInfo`. Only with an `ID` on the page: without one the member and jobs lookups are skipped (asked with a blank ID they returned their first row, "(Erased) (Erased)"; 29 October 2026), and the form draws a member line only for the page's own `ID`.
-- `Workplaces`: `$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Create Case - Member Workplaces`
+- `Member` {Name, ID, Label, Icon, MemberType}: `$/_i4u_/Core/Cases/UnionSuite/Form Data/API - Get Contact Details` (owner, 27 November 2026; was `Value Lists/Case - Form Data/GetContactInfo`, which Add party's flow still reads). Its columns: Name, ID, Email, Mobile, MemberType, Icon, Label. `Label` is the form's whole For line as the IQA writes it, `<ID> <Name> - [[<icon>]] <Type>` (27 November 2026; the `[[us-building]]` or `[[us-person]]` is drawn as the theme's icon), and without it the script puts the line together itself. It began as the word before the ID (`Label` column, to add; owner, 27 November 2026: "it should say Organisation for an organisation, not Member"): the word before the ID on the form's For line, "Member" when the column is missing or blank. `Icon` is its `Icon` column: `us-building` or `us-person`, the taskbar search's icon for a workplace or a person, drawn before the name; blank, or not one of the theme's own icons, and there is none. Only with an `ID` on the page: without one the member and jobs lookups are skipped (asked with a blank ID they returned their first row, "(Erased) (Erased)"; 29 October 2026), and the form draws a member line only for the page's own `ID`.
+- `Workplaces`: `$/_i4u_/Core/Cases/UnionSuite/Form Data/API - Value List - Member Workplaces` (moved and renamed, 27 November 2026; was `Manage Case/API - Create Case - Member Workplaces`)
   (built by the owner, 29 October 2026; prompt `Member ID`, required;
   checked through `/api/query` for 100020 and 104038: one active job each,
   with Workplace ID, Workplace Name, Workplace Type, Member Job Status, Job
