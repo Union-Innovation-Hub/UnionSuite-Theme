@@ -68,7 +68,7 @@
   }
   if (window.UnionSuiteIqaStandalone) return;
   if (!/\/QueryBuilder\/Design\.aspx$|\/AsiCommon\/Controls\/IQA\/Default\.aspx$/i.test(location.pathname)) return;
-  window.UnionSuiteIqaStandalone = Object.freeze({ version: "8d29887a38" });
+  window.UnionSuiteIqaStandalone = Object.freeze({ version: "227a470019" });
 
   const style = document.createElement('style');
   style.id = 'iqa-standalone-css';
@@ -3703,6 +3703,10 @@ function createRelationshipWorkspace() {
   // "Custom (When Finance.Frequency = _I4u_UT_Lookup_Frequency.Lookup Id)".
   // One whose description cannot be read that way links the two aliases it
   // mentions, without fields. Aliases cannot contain a dot.
+  // A cross join names only its own source, "Custom (Cross Join _i4u_UT_Panels)",
+  // and has no condition: every row of that source pairs with every row of the
+  // rest. It is a deliberate join, so it links its source to the first source
+  // (or, when it is the first source, to the second) and is flagged as cross.
   function joinEdges(sources, relations) {
     const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const longestFirst = sources.map((source, index) => ({ alias: source.alias, index })).sort((a, b) => b.alias.length - a.alias.length);
@@ -3712,6 +3716,13 @@ function createRelationshipWorkspace() {
     };
     return relations.flatMap((relation, id) => {
       const kind = { id, type: relation.type || '', typeText: relation.typeText || relation.type || '', name: predefinedName(relation.description) };
+      const cross = /\(Cross Join (.+)\)\s*$/i.exec(relation.description);
+      if (cross && sources.length > 1) {
+        const named = cross[1].trim().toLowerCase();
+        let index = sources.findIndex(source => source.alias.toLowerCase() === named);
+        if (index < 0) index = sources.findIndex(source => String(source.name || '').toLowerCase() === named);
+        if (index >= 0) return [{ ...kind, left: index ? 0 : 1, right: index, leftField: '', rightField: '', cross: true }];
+      }
       const parts = /\(When (.+?) = (.+)\)\s*$/.exec(relation.description);
       const left = parts && sideOf(parts[1].trim()), right = parts && sideOf(parts[2].trim());
       if (left && right && left.index !== right.index) return [{ ...kind, left: left.index, right: right.index, leftField: left.field, rightField: right.field }];
@@ -4315,7 +4326,11 @@ function createRelationshipWorkspace() {
       // Exists and Not Exist are WHERE [NOT] EXISTS subqueries, not joins: the
       // source filters the rows above it and adds no columns. Not Exist keeps
       // only rows with no match, so it is drawn as an exclusion.
-      const kindOf = edge => /^Left\|/.test(edge.type) ? ' is-optional' : /^NotExist\|/.test(edge.type) ? ' is-exclude' : /^Exist\|/.test(edge.type) ? ' is-filter' : '';
+      // A cross join has no condition, so it reads "every combination" where
+      // another join shows its fields.
+      const CROSS_TEXT = 'every combination of rows';
+      const alsoText = (edge, alias) => (edge.cross ? 'Also cross joined to ' : 'Also joined to ') + alias;
+      const kindOf = edge => edge.cross ? ' is-cross' : /^Left\|/.test(edge.type) ? ' is-optional' : /^NotExist\|/.test(edge.type) ? ' is-exclude' : /^Exist\|/.test(edge.type) ? ' is-filter' : '';
       const filterSentence = (edge, parent, child) => {
         const fields = fieldsOf(edge, parent), or = /\|OR$/.test(edge.type) ? 'Or: only ' : 'Only ';
         return or + sourceRows[parent].alias + (/^NotExist\|/.test(edge.type) ? ' with no matching ' : ' with a matching ')
@@ -4376,7 +4391,7 @@ function createRelationshipWorkspace() {
           const slots = relationControls(node.edge.id, kindOf(node.edge), node.edge);
           const filter = /Exist\|/.test(node.edge.type), fields = fieldsOf(node.edge, node.parent.index);
           if (filter) line.append(el('span', filterSentence(node.edge, node.parent.index, node.index), 'iqa-join-fields'));
-          else if (fields) line.append(el('span', fields, 'iqa-join-fields'));
+          else if (fields || node.edge.cross) line.append(el('span', fields || CROSS_TEXT, 'iqa-join-fields'));
           if (node.edge.name) line.append(predefinedTag(node.edge));
           line.append(slots.typeSlot, slots.removeSlot);
         } else if (node.index === 0) line.append(el('span', 'first source', 'iqa-join-fields'));
@@ -4395,7 +4410,7 @@ function createRelationshipWorkspace() {
         if (node.merge) {
           const { edge, other } = node.merge, fields = fieldsOf(edge, other);
           const row = el('div', null, 'iqa-join-note iqa-join-merge'), slots = relationControls(edge.id, kindOf(edge), edge);
-          row.append('Also joined to ' + sourceRows[other].alias);
+          row.append(alsoText(edge, sourceRows[other].alias));
           if (fields) row.append(el('span', fields, 'iqa-join-fields'));
           if (edge.name) row.append(predefinedTag(edge));
           row.append(slots.typeSlot, slots.removeSlot);
@@ -4406,7 +4421,7 @@ function createRelationshipWorkspace() {
         node.also.forEach(also => {
           const note = el('div', null, 'iqa-join-note'), fields = fieldsOf(also.edge, node.index);
           const slots = relationControls(also.edge.id, kindOf(also.edge), also.edge);
-          note.append('Also joined to ' + sourceRows[also.other].alias);
+          note.append(alsoText(also.edge, sourceRows[also.other].alias));
           if (fields) note.append(el('span', fields, 'iqa-join-fields'));
           if (also.edge.name) note.append(predefinedTag(also.edge));
           note.append(slots.typeSlot, slots.removeSlot);
@@ -4442,7 +4457,7 @@ function createRelationshipWorkspace() {
       }
       // The legend lists only the join types this query uses.
       const legend = el('div', null, 'iqa-join-legend');
-      [['Equals', '', 'must match'], ['Left join', ' is-optional', 'optional'], ['Exists', ' is-filter', 'keeps matches'], ['Not exist', ' is-exclude', 'excludes matches']]
+      [['Equals', '', 'must match'], ['Left join', ' is-optional', 'optional'], ['Cross join', ' is-cross', 'every combination'], ['Exists', ' is-filter', 'keeps matches'], ['Not exist', ' is-exclude', 'excludes matches']]
         .filter(([, kind]) => kinds.has(kind)).forEach(([text, kind, meaning]) => {
           const item = el('span'); item.append(el('span', text, 'iqa-join-pill' + kind), ' ' + meaning); legend.appendChild(item);
         });
@@ -4648,6 +4663,7 @@ function createRelationshipWorkspace() {
     .iqa-join-type select{width:100%!important;min-width:0!important;max-width:none;height:28px;margin:0!important;padding:0 26px 0 10px;border-radius:999px;font-size:12px;line-height:26px}
     .iqa-join-type.is-optional select{border-color:transparent;background-color:var(--iqae-info-bg,#e4f0f4);color:var(--iqae-info,#006f94)}
     .iqa-join-type.is-filter select{border-style:dotted}
+    .iqa-join-type.is-cross select,.iqa-join-pill.is-cross{border-color:transparent;background-color:var(--iqae-bg-sunken,#f1f3f5);color:var(--iqae-text-strong,#1c2024)}
     .iqa-join-type.is-exclude select{border:1px dotted var(--iqae-danger,#d03528);background-color:var(--iqae-danger-bg,#fbe4e2);color:var(--iqae-danger,#d03528)}
     .iqa-join-node>*,.iqa-join-note>*{flex-shrink:0}
     .iqa-join-node>.iqa-join-fields,.iqa-join-note>.iqa-join-fields{flex-shrink:1;min-width:0;overflow-wrap:anywhere}
@@ -5735,7 +5751,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = createSqlE
               <li>Drag and drop to reorder business objects (via popup).</li>
               <li>Quick add relationships using <strong>Join by ID</strong>, choosing the key type (Id, Key, Code or Ordinal) your business objects share. Original relationships are still available via <strong>Choose fields</strong>, or <strong>Predefined relationship</strong>.</li>
               <li>See when a matching relationship already exists.</li>
-              <li>Relations show as a <strong>join tree</strong> from the first business object, with each relationship's join type and delete beside it. Separate groups, Equals joins under a left join and predefined relationships that don't join key to key (Id, Key, Code or Ordinal) are flagged. Switch to <strong>List</strong> in the Relations heading for the standard view.</li>
+              <li>Relations show as a <strong>join tree</strong> from the first business object, with each relationship's join type and delete beside it. A cross join sits under the first business object. Separate groups, Equals joins under a left join and predefined relationships that don't join key to key (Id, Key, Code or Ordinal) are flagged. Switch to <strong>List</strong> in the Relations heading for the standard view.</li>
               <li><strong>Branchify</strong> limits results to the entities the signed-in user can access. It adds <strong>i4u_UT_EntityAccess</strong> and the filter <strong>Contact Key = "@LoggedInUser"</strong> in the background, then refreshes the editor once. Anything already in place is kept. When exactly one business object has an <strong>OrgCode</strong>, <strong>Org_Code</strong>, <strong>EntityCode</strong> or <strong>Entity_Code</strong> field, it can also add that relationship. When there are several such fields, choose which one to join, or none.</li>
               <li>With <strong>i4u_UT_EntityAccess</strong> in the query, the <strong>Branchify</strong> tab under Add relationship joins its <strong>Entity Code</strong> to an <strong>OrgCode</strong>, <strong>Org_Code</strong>, <strong>EntityCode</strong> or <strong>Entity_Code</strong> field on another business object.</li></ol>
               <h3>Filters</h3>
