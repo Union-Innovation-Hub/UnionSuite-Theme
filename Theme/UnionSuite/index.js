@@ -212,6 +212,18 @@
   // in Forms/UnionSuiteForms.js.
   const ON_DEMAND = ['Forms/TaskForm.js'];
 
+  // Site scripts outside the theme folder, loaded on every page when the
+  // site has them (owner, 2 December 2026). Each path is used as written,
+  // from the site root. They carry no version to bump: RELEASE is not
+  // applied, and each is requested with the same 20-minute bucket as the
+  // header include (see the top of this file), so an upload reaches every
+  // browser within 20 minutes. A site without the file gets a 404 in its
+  // network list and nothing else: the script is not part of the load
+  // graph, so it is never waited on, reported as a failure, or listed in
+  // status().
+  const OPTIONAL_SITE_SCRIPTS = ['/App_Themes/UHUBTemplate/js/uhub-smart-styles.js'];
+  const SITE_SCRIPT_BUCKET_MS = 1200000;
+
   // Resolves true as soon as a matching element is in the document, or false
   // once the page has parsed without one.
   function whenElement(selector) {
@@ -234,6 +246,13 @@
   }
 
   if (window.UnionSuiteLoader) return; // One loader per document.
+
+  OPTIONAL_SITE_SCRIPTS.forEach(src => {
+    const script = document.createElement('script');
+    script.src = src + '?t=' + Math.floor(Date.now() / SITE_SCRIPT_BUCKET_MS);
+    script.addEventListener('error', () => script.remove()); // Not on this site.
+    document.head.append(script);
+  });
 
   const records = new Map();
   const started = new Map();
