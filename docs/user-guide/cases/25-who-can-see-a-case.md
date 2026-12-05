@@ -27,3 +27,5 @@ Managers and system administrators can see every case.
 Each note has its own Access too, so someone who can open the case may still not see every note in it. See [Restricted notes and files](#restricted-notes-and-files).
 
 **If you see a no-access page,** you are not allowed to see that case. Ask the lead staff member or your manager to [add you to the case](#add-staff).
+
+**If you see *Error fetching case details*,** that is not a no-access page. The case couldn't be loaded, so nothing is shown. Press **Try again**. See [If something goes wrong](#if-something-goes-wrong).

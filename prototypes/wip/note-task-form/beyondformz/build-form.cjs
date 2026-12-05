@@ -42,12 +42,10 @@ if (!form || !Array.isArray(form.fields)) {
 const SAVE_FLOW = 'cases/US/note';
 const PREFILL_FLOW = 'cases/US/note/Prefill';
 
-// The case's value lists. Note Tags is new (owner, 18 November 2026): a case
-// copy of the note tags, shaped like Case Value List - CaseTags.
-const IQA = '$/_i4u_/Core/Cases/Value Lists/Case - Form Data/';
 // The case forms' consolidated value lists (owner, 27 November 2026): Access
-// is read from here, as the Create case form reads it. The note tag lists
-// are still in the older folder.
+// is read from here, as the Create case form reads it. The note tags (a case
+// copy of the tags, owner, 18 November 2026) and subtags joined them on
+// 5 December 2026, from Value Lists/Case - Form Data.
 const FORM_DATA = '$/_i4u_/Core/Cases/UnionSuite/Form Data/';
 
 /* Every property BeyondFormz stores on a field, as it exports them. A field
@@ -167,7 +165,7 @@ const FIELDS = [
     label: 'Tags',
     className: 'form-control row-4 col-md-6',
     multiple: true,
-    iqaPathWithParameters: IQA + 'Case Value List - Note Tags',
+    iqaPathWithParameters: FORM_DATA + 'API - Value List - Note Tags',
     activateAsTriggerForDependentControls: false,
     values: PLACEHOLDER_OPTIONS
   }),

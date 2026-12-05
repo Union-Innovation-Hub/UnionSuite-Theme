@@ -717,6 +717,16 @@ SOFTWARE.
     if (!Number.isFinite(timeout) || timeout <= 0) throw new TypeError('timeout must be a positive number.');
     if (location.href !== requestedPage) throw new Error('The page changed before Query Template refresh.');
     const live = templateParts(current(ref));
+    // A Query Template that hosts an activity feed (US-ACTIVITY-FEED) has one
+    // row, the feed, whose cards the feed draws itself: the server's copy of
+    // that row never holds the record, so a row swap would remove the whole
+    // feed (owner, 5 December 2026: closing Edit task left Recent activity
+    // blank). The feed reads its records again instead.
+    const feed = live.set?.querySelector('.us-activity-feed');
+    if (feed && window.UnionSuiteActivityFeed) {
+      await window.UnionSuiteActivityFeed.reload(feed);
+      return {status:'refreshed', controlId:live.container.id, row:options.row, feed:true};
+    }
     const row = typeof options.row === 'string' && live.set ? rowOf(live.set, options.row) : null;
     if (!row) return reloadTemplate(ref, {...options, row: null}, requestedPage);
     const url = freshUrl(options);
@@ -22444,6 +22454,8 @@ SOFTWARE.
     clearMessage(row);
     button.remove();
     row.setAttribute('data-us-note-unlocked', '');
+    // For whatever holds the row: the activity feed lets its card open.
+    row.dispatchEvent(new CustomEvent('us:note-unlocked', {bubbles: true}));
     notice.prepend(padlock());
     notice.classList.add('has-lock');
     // One frame locked, then the shackle swings open (CSS transition).
@@ -23553,6 +23565,12 @@ SOFTWARE.
   // there is one) and the summary, and the date column; details below.
   function item(state, row, thisYear) {
     const info = typeInfo(row.source);
+    // A restricted note (the source's data-restricted is the Summary its IQA
+    // returns for one) stays shut until Show note has let this user read it
+    // (owner, 5 December 2026: its details and Edit note opened without the
+    // check). A card is drawn locked, so a feed that starts again asks again.
+    const restricted = Boolean(row.source.restricted) && row.summary === row.source.restricted;
+    if (restricted) state.expanded.delete(row.id);
     const expanded = state.expanded.has(row.id);
 
     const record = el('article', 'us-record' + (expanded ? ' is-expanded' : ''));
@@ -23613,18 +23631,14 @@ SOFTWARE.
     side.append(when);
     if (row.date.hasTime) side.append(el('span', 'us-record__time', timeText(row.date)));
     const actions = el('span', 'us-record__actions');
-    const toggle = el('button', 'us-record__toggle');
-    toggle.type = 'button';
-    toggle.setAttribute('aria-expanded', String(expanded));
-    toggle.setAttribute('aria-label', 'Show details');
-    actions.append(toggle);
+    // No toggle, no opening: US-RECORD-CARDS leaves a card without one shut.
+    if (restricted) record.dataset.usRecordLocked = '';
+    else actions.append(detailsToggle(expanded));
     side.append(actions);
 
     const head = el('div', 'us-record__head');
-    // A restricted note (the source's data-restricted is the Summary its IQA
-    // returns for one): the notes screen's notice in place of the text, and
+    // A restricted note: the notes screen's notice in place of the text, and
     // US-NOTES-RESTRICTED's Show note for the ordinal in the ActivityKey.
-    const restricted = Boolean(row.source.restricted) && row.summary === row.source.restricted;
     const summary = el('p', 'us-record__text' + (restricted ? ' us-note__body' : ''));
     if (restricted) summary.append(el('span', 'us-restricted-note', row.summary));
     else summary.textContent = row.summary;
@@ -23716,6 +23730,23 @@ SOFTWARE.
     const li = el('li');
     li.append(record);
     return li;
+  }
+
+  // The button that opens and shuts a card's details.
+  function detailsToggle(expanded) {
+    const toggle = el('button', 'us-record__toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-label', 'Show details');
+    return toggle;
+  }
+
+  // Show note let this user read a restricted note (US-NOTES-RESTRICTED):
+  // its card can now open, as any other.
+  function unlockRecord(record) {
+    if (!record?.hasAttribute('data-us-record-locked')) return;
+    record.removeAttribute('data-us-record-locked');
+    record.querySelector('.us-record__actions')?.append(detailsToggle(false));
   }
 
   // A record's Detail: text, or for a change (changeList) one line per
@@ -24249,6 +24280,7 @@ SOFTWARE.
       setFiltersOpen(state, state.filterToggle.getAttribute('aria-expanded') !== 'true');
     });
 
+    root.addEventListener('us:note-unlocked', event => unlockRecord(event.target.closest?.('.us-record')));
     root.addEventListener('click', event => {
       if (event.target.closest('.us-activity__retry')) {
         retry(state);
@@ -24275,8 +24307,11 @@ SOFTWARE.
       const onToggle = event.target.closest('.us-record__toggle') ||
         (event.target.closest('.us-record__head') && !event.target.closest('a, button, input, select, textarea'));
       if (!record || !onToggle || !state.body.contains(record)) return;
+      // A locked restricted note has no toggle and does not open.
+      const toggle = record.querySelector('.us-record__toggle');
+      if (!toggle) return;
       const id = record.dataset.usActivityId;
-      if (record.querySelector('.us-record__toggle').getAttribute('aria-expanded') === 'true') {
+      if (toggle.getAttribute('aria-expanded') === 'true') {
         state.expanded.delete(id);
       } else {
         state.expanded.add(id);
@@ -24325,7 +24360,12 @@ SOFTWARE.
     reload(root, options = {}) {
       const targets = (root && states.has(root) ? [states.get(root)] : [...states.values()]).filter(state => state.loaded);
       if (!options.quiet) {
-        targets.forEach(reload);
+        // Starting again reads each opened card's details again too: a
+        // record may have been edited since they loaded.
+        targets.forEach(state => {
+          state.details.clear();
+          reload(state);
+        });
         return Promise.resolve();
       }
       const types = options.types ? new Set(options.types) : null;

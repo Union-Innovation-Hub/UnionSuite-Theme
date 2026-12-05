@@ -73,6 +73,10 @@
   function answer(flow, body) {
     if (flow === 'cases/US/note/Prefill') {
       const saved = SAVED[body.Ordinal];
+      // ?Ordinal=9950: a restricted note this user may not read, as the flow answers.
+      if (body.Ordinal === '9950') {
+        return {ReqVals: [], CaseNum: '214', MemberName: 'Priya Sharma', Error: "This note is restricted (Individual), and you don't have access to it."};
+      }
       if (body.Ordinal && !saved) {
         return {ReqVals: [], CaseNum: '214', Error: 'This note couldn’t be opened. It may have been deleted, or be on another case.'};
       }

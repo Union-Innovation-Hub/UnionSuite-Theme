@@ -10,7 +10,9 @@ asks:
   - unlock an attachment
   - make a note private
   - only staff on the case can see this note
-keywords: [restricted, private, confidential, locked, unlock, padlock, show note, sensitive, access, note access, hidden note]
+  - the note card won't open
+  - the edit form says restricted note
+keywords: [restricted, private, confidential, locked, unlock, padlock, show note, sensitive, access, note access, hidden note, restricted note, card won't open]
 related: [who-can-see-a-case, add-a-note, upload-an-attachment]
 verify:
   - Name the field staff use to set a note's Access, and where it is (the quick add or More options).
@@ -32,6 +34,11 @@ So a note set to **Individual** stays hidden from staff who can open the case bu
 1. A restricted note shows a notice instead of its text.
 2. Press **Show note**.
 3. If you are allowed to see it, the note opens.
+
+Until then the note stays shut:
+
+- On the **Activity** tab and in *Recent activity*, its card doesn't open to show its details.
+- **Edit note** opens a *Restricted note* notice instead of the form. Press **Close**.
 
 **Restricted files**
 

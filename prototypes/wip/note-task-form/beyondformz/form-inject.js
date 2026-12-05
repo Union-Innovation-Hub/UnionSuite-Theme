@@ -47,7 +47,7 @@
 
   // The note subtags (Ordinal, TagName, TagStatus, ParentTagOrdinal), as the
   // Create case form reads its subtypes: blank ParentTagOrdinal, every row.
-  const SUBTAGS_QUERY = '$/_i4u_/Core/Cases/Value Lists/Case - Form Data/API - Value List - Note Subtags';
+  const SUBTAGS_QUERY = '$/_i4u_/Core/Cases/UnionSuite/Form Data/API - Value List - Note Subtags';
   // The attachment tags (Ordinal, TagName). Ordinals up to 11 are the system
   // tags (ID, Cases…), which the upload adds itself.
   const FILE_TAGS_QUERY = '$/_i4u_/Core/Shared/API - Zen Attachment Tags';
@@ -1205,6 +1205,35 @@
     setTimeout(() => closeWith({saved: true, Ordinal: String(data.Ordinal || param('Ordinal'))}), data.Warning ? CLOSE_DELAY * 3 : CLOSE_DELAY);
   }
 
+  /* ---------- A record that can't be opened ---------- */
+
+  /* The prefill refused the note or the case: a notice stands in place of
+     the form (owner, 5 December 2026: a restricted note opened an empty
+     form with the reason in its footer). The theme hides everything else
+     in a form marked data-us-blocked. The flow answers only its message,
+     so a restricted note is told by that message's wording. */
+  function block(text) {
+    const restricted = /restricted/i.test(text);
+    const missing = /deleted|another case/i.test(text);
+    button.disabled = true;
+    form.setAttribute('data-us-blocked', restricted ? 'restricted' : 'unavailable');
+    form.querySelector(':scope > .us-bf-blocked')?.remove();
+    const notice = document.createElement('div');
+    notice.className = 'us-bf-blocked';
+    notice.setAttribute('role', 'alert');
+    const heading = restricted ? 'Restricted note' : missing ? 'Note not found' : 'No access';
+    notice.innerHTML = '<span class="us-bf-blocked__icon"><i class="ti ' + (restricted || !missing ? 'ti-lock' : 'ti-file-off') + '" aria-hidden="true"></i></span>' +
+      '<h2 class="us-bf-blocked__title">' + heading + '</h2>' +
+      '<p class="us-bf-blocked__text">' + escapeHtml(text) + '</p>';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'btn btn-default us-outline-button';
+    close.textContent = 'Close';
+    close.addEventListener('click', () => cancel.click());
+    notice.appendChild(close);
+    form.appendChild(notice);
+  }
+
   /* ---------- The prefill ---------- */
 
   function applyRules(rows) {
@@ -1239,8 +1268,7 @@
 
     const row = parse(data.Note);
     if (data.Error) {
-      setMessage(String(data.Error), 'danger');
-      button.disabled = true;
+      block(String(data.Error));
     } else if (editing && row) {
       savedKind = truthy(row.FollowupRequired) ? 'task' : 'note';
       kind = savedKind;
@@ -1276,8 +1304,7 @@
         $(tags).val(wantedTags).trigger('change');
       }
     } else if (editing) {
-      setMessage('This note couldn’t be opened. It may have been deleted, or be on another case.', 'danger');
-      button.disabled = true;
+      block('This note couldn’t be opened. It may have been deleted, or be on another case.');
     }
 
     sync();

@@ -233,7 +233,11 @@ Known IQAs, from the live tenant's IQA list:
 9. **Access.** The live page has a "No Access to Case" layout
    (`Case Layout - No Access to Case`). The prototype doesn't show the
    no-access state yet. On load, the manage case page asks CloudToolz
-   `POST /cases/case-access` with `{"CaseOrdinal"}` (the CaseNum; owner,
+   `POST /cases/case-access` with `{"CaseID", "CaseOrdinal"}` (the CaseNum; the
+   flow answers 400 *Case not valid:* and why when the two are not one case,
+   which the page shows as *Case not found*, and Restricted to a user
+   outside the case's entity, both as the
+   quick add flows do: `flows/build-case-access-flow.cjs`; owner,
    27 October 2026: the "Cases: Case Access Check" Flowz), checked as
    `/ca/note-access` is, answering `{"Access": "Granted" |
    "Restricted", "MemberID"}` (MemberID is the case's
@@ -242,11 +246,14 @@ Known IQAs, from the live tenant's IQA list:
    (`noAccessPage` in `ActionDefinitions.js`; its placeholder content is
    `templates/Case-No-Access-Content-HTML.html`, whose Back to member
    button is `cases.back-to-member`, opening `/UTNewTheme/Party.aspx?ID=`). A failed
-   check or any other answer stays on the page and logs a warning. While
+   check or any other answer stays on the page, logs a warning and keeps
+   the case hidden under a notice, *Error fetching case details*, with
+   Try again (owner, 5 December 2026: failed is not granted). While
    the check runs, `US-CASE-ACCESS` (`zUnionSuite.css`) hides the page's
-   `.main` (page CSS class `us-case-page`) from first paint; granted or
-   failed fades it in, and with no answer at all it shows after 15
-   seconds. The redirect only hides the page: the case's IQAs and
+   `.main` (page CSS class `us-case-page`) from first paint; only granted
+   fades it in, and if the script never runs the page stays hidden and
+   says so after 15 seconds. The check waits for `__ClientContext`
+   before it stores its ZenToken. The redirect only hides the page: the case's IQAs and
    endpoints must still refuse a user without access.
 10. **Expenses.** Left out while it is dev only.
 11. **Case details fields.** The Details tab's columns (case, workplace,

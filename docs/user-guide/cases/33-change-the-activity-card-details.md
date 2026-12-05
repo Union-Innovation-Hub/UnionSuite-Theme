@@ -25,5 +25,7 @@ The timeline's list comes from core IQAs. What a card shows when you open it com
 - Every column it returns is shown, laid out by [column name](#field-group-columns).
 - Blank values are left out unless the column name ends with `(show blank)`.
 - The record's keys (`Ordinal`, `ActivityKey`, `CaseNum`) are never shown.
+- A restricted note's card stays shut until **Show note** lets the user in (from 1.0.53). That is a lock on the page only: `Notes Details` still answers for a restricted note, so keep anything sensitive out of its columns.
+- A note's tags and subtags aren't shown on a card. They show in the note form only.
 
 > **Tip:** Keep the IQA names as they are. The feed finds each one by name in this folder.

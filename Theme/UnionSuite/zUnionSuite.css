@@ -13488,6 +13488,49 @@ select[id*="_AddressEdit_"]:not([multiple]):not(:where(.us-report-no-styling, .u
   }
 }
 
+/* A record the form may not open (a restricted note, a case without
+   access, a note that is gone): the form's script marks the form
+   data-us-blocked and adds this notice, which stands in place of every
+   field and the footer (owner, 5 December 2026). */
+[data-beyondformid] > .rendered-form[data-us-blocked] > :not(.us-bf-blocked):not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: none;
+}
+
+[data-beyondformid] .rendered-form .us-bf-blocked:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 420px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+
+[data-beyondformid] .rendered-form .us-bf-blocked__icon:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-sunken);
+  color: var(--text-muted);
+  font-size: 24px;
+}
+
+[data-beyondformid] .rendered-form .us-bf-blocked__title:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  margin: 0;
+  color: var(--text-strong);
+  font: 700 18px/1.3 var(--font-display, var(--font-ui));
+}
+
+[data-beyondformid] .rendered-form .us-bf-blocked__text:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
 /* US-BEYOND-FORMS:END */
 
 /* US-NATIVE-VALIDATION:START — native visibility remains authoritative. */
@@ -17075,36 +17118,74 @@ html.us-taskbar-mounted #hd .search-dropdown {
    check runs (owner, 27 October 2026). us-case-page is the page's CSS class,
    on the body (hiding .main) or on .main itself. ActionDefinitions.js asks
    CloudToolz /cases/case-access and marks the root data-us-case-access:
-   granted or failed shows the page, restricted keeps it hidden while the
-   browser moves to the no-access page. The stylesheet hides it from first
-   paint, before the script loads; if no answer comes at all (the script
-   failed to load), the page shows after 15 seconds. */
-html:not([data-us-case-access="granted"], [data-us-case-access="failed"])
+   only granted shows the page (owner, 5 December 2026: a failed check used
+   to show it too, so a restricted case opened whenever the check broke).
+   Checking and restricted keep it hidden; failed keeps it hidden under the
+   script's notice (us-case-access-error: the case could not be loaded, with
+   Try again). The stylesheet hides the page from first paint, before the
+   script loads; if the script never marks the root at all (it failed to
+   load), the page stays hidden and after 15 seconds says so itself. */
+html:not([data-us-case-access="granted"])
   :is(body.us-case-page .main, .us-case-page:not(body)) {
   visibility: hidden;
   opacity: 0;
-  animation: us-case-access-fallback 0s 15s forwards;
-}
-
-html[data-us-case-access="restricted"]
-  :is(body.us-case-page .main, .us-case-page:not(body)) {
-  animation: none;
 }
 
 :is(body.us-case-page .main, .us-case-page:not(body)) {
   transition: opacity 220ms cubic-bezier(.2, 0, 0, 1);
 }
 
+/* No script to say it: the message is the root's own, over the hidden page. */
+html:not([data-us-case-access]):has(.us-case-page)::after {
+  content: "Error fetching case details. Reload the page to try again.";
+  position: fixed;
+  top: 40%;
+  right: 0;
+  left: 0;
+  padding: 0 var(--space-5);
+  color: var(--text-muted);
+  font: 600 16px/1.5 var(--font-ui);
+  text-align: center;
+  visibility: hidden;
+  animation: us-case-access-fallback 0s 15s forwards;
+}
+
 @keyframes us-case-access-fallback {
   to {
     visibility: visible;
-    opacity: 1;
+  }
+}
+
+/* The failed check's notice, where the case would be. */
+.us-case-access-error {
+  max-width: 560px;
+  margin: var(--space-6) auto;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  animation: us-case-access-error-in 220ms cubic-bezier(.2, 0, 0, 1);
+}
+
+/* Back to member needs the member's ID on the no-access page's address.
+   Without it the button has nowhere to go, so it is not shown (it stood
+   disabled beside Back to home; owner, 5 December 2026). */
+button.us-command.us-action-cases-back-to-member[data-us-command-state="context"] {
+  display: none;
+}
+
+@keyframes us-case-access-error-in {
+  from {
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion:reduce) {
   :is(body.us-case-page .main, .us-case-page:not(body)) {
     transition: none;
+  }
+
+  .us-case-access-error {
+    animation: none;
   }
 }
 
@@ -25629,6 +25710,17 @@ input[id$="_Address"][aria-invalid="true"] {
   color: var(--text-muted);
 }
 
+/* A paragraph of buttons under the text (the no-access page, the case
+   access error): room above it, and between the buttons when they wrap
+   (owner, 5 December 2026: the buttons sat against the text). */
+.us-placeholder:not(:where(.us-report-no-styling, .us-report-no-styling *)) p:has(> :is(button, .TextButton, .us-command)) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
 /* us-placeholder--compact (owner, 8 October 2026; promoted from the case
    page candidates, 20 October 2026). A list's No results field holds the
    placeholder with the list's own add button, compact so a side-column
@@ -29025,6 +29117,12 @@ a.us-meeting__tile:is(:hover, :focus-visible) {
   column-gap: var(--space-3);
   padding: var(--us-record-pad-y) var(--us-record-pad-x);
   cursor: pointer;
+}
+
+/* A restricted note's card does not open until Show note has let the user
+   read it (US-ACTIVITY-FEED), so its head is not a control. */
+.us-record[data-us-record-locked] .us-record__head {
+  cursor: default;
 }
 
 /* Type line: TYPE · category · direction · linked record · by whom, then

@@ -659,6 +659,33 @@
 
   // A stored ZenToken lasts 60 seconds (owner, 17 November 2026). A
   // prepared call older than this, less a margin, gets a new one first.
+  // The signed-in user's details (__ClientContext) are in the page's body,
+  // and a call made as the theme loads can run before the browser has read
+  // that far (owner, 5 December 2026: the case access check stored a
+  // ZenToken with no party ID, iMIS refused it with HTTP 400, the check
+  // failed and a restricted case opened). So a call waits for them: until
+  // the element is in, or the whole page has been read.
+  const CONTEXT_POLL_MS = 20;
+
+  function contextRead() {
+    const there = () => document.readyState !== 'loading' || Boolean(document.getElementById('__ClientContext'));
+    if (there()) return Promise.resolve();
+    return new Promise(resolve => {
+      const timer = setInterval(() => {
+        if (!there()) return;
+        clearInterval(timer);
+        resolve();
+      }, CONTEXT_POLL_MS);
+    });
+  }
+
+  async function signedInContext() {
+    await contextRead();
+    const context = clientContext();
+    if (!context.loggedInPartyId) throw new Error('The signed-in user is not known (__ClientContext has no loggedInPartyId).');
+    return context;
+  }
+
   const ZEN_TOKEN_MS = 60000;
   const ZEN_TOKEN_MARGIN_MS = 10000;
   let tokenStoredAt = 0;
@@ -677,11 +704,17 @@
   }
 
   async function cloudToolz(path, init = {}) {
-    const context = clientContext();
+    const context = await signedInContext();
     const url = await baseUrl();
     await storeZenToken(context);
     const response = await send(url, path, init, context);
-    if (!response.ok) throw new Error('CloudToolz ' + path.split('?')[0] + ' failed (HTTP ' + response.status + ').');
+    if (!response.ok) {
+      // The response goes with the error, for a caller that reads the
+      // endpoint's own message (the case access check's 400).
+      const error = new Error('CloudToolz ' + path.split('?')[0] + ' failed (HTTP ' + response.status + ').');
+      error.response = response;
+      throw error;
+    }
     return response;
   }
 
@@ -691,8 +724,9 @@
   // prepareCloudToolz() does both early (when the user confirms);
   // sendPreparedCloudToolz() then starts the call at once on that token.
   async function prepareCloudToolz() {
+    const context = await signedInContext();
     await baseUrl();
-    await storeZenToken(clientContext());
+    await storeZenToken(context);
   }
 
   // Null when nothing is prepared, or when the token is too old for a call
@@ -1416,7 +1450,10 @@
   // 27 October 2026), both in the current website (4 November 2026). The
   // access check sends the case's member there as ID on the address.
   define('cases.back-to-member', {
-    presentation: {label: 'Back to member', icon: 'ti-arrow-left', default: 'button'},
+    // A person, as Back to home has a house: each icon says where it goes
+    // (owner, 5 December 2026; it was a back arrow). With no ID on the
+    // address the button is not shown (US-CASE-ACCESS in zUnionSuite.css).
+    presentation: {label: 'Back to member', icon: 'ti-user', default: 'button'},
     context: {memberId: {from: 'query', parameter: 'ID', required: true,
       validate: value => /^[A-Za-z0-9_-]+$/.test(String(value)) || 'Invalid member ID.'}},
     action: {type: 'navigate', href: ({context}) => websitePage('/Party.aspx', {ID: context.memberId})}
@@ -1897,18 +1934,19 @@
   }
 
   // Case access on page load (owner, 27 October 2026). CloudToolz
-  // POST /cases/case-access takes {CaseOrdinal} (the CaseNum), checks the
+  // POST /cases/case-access takes {CaseID, CaseOrdinal} (the CaseNum), checks the
   // signed-in user as /ca/note-access does and answers
   // {Access: 'Granted' | 'Restricted', MemberID}. Restricted replaces the page with
   // the no-access page, so Back does not return to the case. A failed check
-  // or any other answer stays on the page and logs: only an explicit
-  // Restricted redirects. The manage case page only (its path, or the
+  // or any other answer stays on the page, keeps the case hidden and says it
+  // could not be loaded (below): only an explicit Restricted redirects, and
+  // only Granted shows the case. The manage case page only (its path, or the
   // us-case-page page class), not its popups. The no-access page is the
   // current website's /Cases_NoAccess (was always UTNewTheme's, owner,
   // 27 October 2026; per website since 4 November 2026).
   // US-CASE-ACCESS in zUnionSuite.css keeps the page hidden until the root
-  // carries data-us-case-access: granted or failed shows it, restricted
-  // keeps it hidden while the browser leaves.
+  // carries data-us-case-access="granted": checking, failed and restricted
+  // keep it hidden.
   const noAccessPage = '/Cases_NoAccess';
 
   function markCaseAccess(state) {
@@ -1918,7 +1956,22 @@
   async function checkCaseAccess() {
     const query = new URLSearchParams(location.search);
     const values = {CaseID: query.get('CaseID') || '', CaseNum: query.get('CaseNum') || ''};
-    const response = await post('/cases/case-access', {CaseOrdinal: values.CaseNum});
+    // Both go: the flow checks they are one case, as the quick add flows
+    // do, and answers 400 "Case not valid: <why>" when they are not (owner,
+    // 5 December 2026). That is a failed check with its own notice, which
+    // gives the flow's reason.
+    let response;
+    try {
+      response = await post('/cases/case-access', {CaseID: values.CaseID, CaseOrdinal: values.CaseNum});
+    } catch (error) {
+      const answer = error.response?.status === 400 ? String(await error.response.text().catch(() => '')).trim() : '';
+      const notValid = /^Case not valid\b:?\s*(.*)$/i.exec(answer);
+      if (!notValid) throw error;
+      const invalid = new Error('The case is not valid. ' + notValid[1]);
+      invalid.caseNotValid = true;
+      invalid.reason = notValid[1].slice(0, 200);
+      throw invalid;
+    }
     const data = await response.json().catch(() => ({}));
     const access = String(data?.Access ?? '').trim().toLowerCase();
     if (access === 'granted') {
@@ -1936,12 +1989,85 @@
     throw new Error('The case access check gave no answer (Access was "' + access + '").');
   }
 
-  const manageCasePath = /\/Cases_ManageCase(\.aspx)?$/i.test(globalThis.location?.pathname || '');
-  if (manageCasePath || globalThis.document?.querySelector?.('.us-case-page')) {
-    checkCaseAccess().catch(error => {
+  // A check that fails (no answer, an error, or nothing within the time
+  // limit) keeps the case hidden and says the case could not be loaded, with
+  // Try again (owner, 5 December 2026: a failed check used to show the page,
+  // so a restricted case opened whenever the check broke). It is not the
+  // no-access message: nobody has said this user may not see the case.
+  const CASE_ACCESS_TIMEOUT_MS = 20000;
+  const casePageSelector = 'body.us-case-page .main, .us-case-page:not(body)';
+
+  function caseAccessError() {
+    return document.querySelector('.us-case-access-error');
+  }
+
+  const escapeText = value => String(value).replace(/[&<>"']/g, character => '&#' + character.charCodeAt(0) + ';');
+
+  // A case that is not valid (the flow's 400): the notice says so and gives
+  // the flow's reason, with a way out. Trying again would answer the same.
+  function showCaseNotValid(reason) {
+    const notice = document.createElement('div');
+    notice.className = 'us-case-access-error';
+    notice.setAttribute('role', 'alert');
+    notice.innerHTML = '<div class="us-placeholder">' +
+      '<span class="us-placeholder__icon" aria-hidden="true"><i class="ti ti-file-off"></i></span>' +
+      '<h3>Case not found</h3>' +
+      '<p>' + escapeText(reason || 'This address doesn’t lead to a case.') + ' Check the address, or open the case from its member.</p>' +
+      '<p><a class="TextButton" href="' + escapeText(websitePage('/', {})) + '"><i class="ti ti-home" aria-hidden="true"></i><span>Back to home</span></a></p>' +
+      '</div>';
+    const page = document.querySelector(casePageSelector);
+    if (page) page.before(notice);
+    else document.body.append(notice);
+  }
+
+  function showCaseAccessError() {
+    if (caseAccessError()) return;
+    const notice = document.createElement('div');
+    notice.className = 'us-case-access-error';
+    notice.setAttribute('role', 'alert');
+    notice.innerHTML = '<div class="us-placeholder">' +
+      '<span class="us-placeholder__icon" aria-hidden="true"><i class="ti ti-cloud-off"></i></span>' +
+      '<h3>Error fetching case details</h3>' +
+      '<p>The case couldn’t be loaded. Try again; if it keeps happening, contact an administrator.</p>' +
+      '<p><button type="button" class="TextButton PrimaryButton us-case-access-error__retry">Try again</button></p>' +
+      '</div>';
+    notice.querySelector('.us-case-access-error__retry').addEventListener('click', event => {
+      const button = event.currentTarget;
+      if (button.disabled) return;
+      button.disabled = true;
+      button.insertAdjacentHTML('afterbegin', '<span class="us-button-spinner" aria-hidden="true"></span>');
+      runCaseAccessCheck();
+    });
+    const page = document.querySelector(casePageSelector);
+    if (page) page.before(notice);
+    else document.body.append(notice);
+  }
+
+  async function runCaseAccessCheck() {
+    // A check under way: the stylesheet's own "no answer" message stays away.
+    markCaseAccess('checking');
+    let timer;
+    const tooLong = new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('The case access check took too long.')), CASE_ACCESS_TIMEOUT_MS);
+    });
+    try {
+      await Promise.race([checkCaseAccess(), tooLong]);
+      caseAccessError()?.remove();
+    } catch (error) {
       markCaseAccess('failed');
       console.warn('[cases.case-access]', error);
-    });
+      // A second failure: the notice is there, and its button can be pressed again.
+      caseAccessError()?.remove();
+      if (error.caseNotValid) showCaseNotValid(error.reason);
+      else showCaseAccessError();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const manageCasePath = /\/Cases_ManageCase(\.aspx)?$/i.test(globalThis.location?.pathname || '');
+  if (manageCasePath || globalThis.document?.querySelector?.('.us-case-page')) {
+    runCaseAccessCheck();
   }
 })();
 

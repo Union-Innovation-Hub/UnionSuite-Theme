@@ -100,7 +100,7 @@ theme's `zUnionSuite.css` with these `us-bf-*` additions (18 November 2026).
 To try it first: build, start the `static-node` preview and open
 `/prototypes/wip/note-task-form/beyondformz/preview.html`
 (`?Type=task`, `?Ordinal=9874` to edit a task, `?Ordinal=9902` to edit a
-note, `?save=ok|warn|fail`, `?scheme=dark`, `?tags=none` for an empty
+note, `?Ordinal=9950` for a restricted note the user can't read, `?save=ok|warn|fail`, `?scheme=dark`, `?tags=none` for an empty
 Note Tags list, `?lists=empty` for lists that start with no options, as
 Access does on dev).
 
@@ -122,8 +122,8 @@ note to edit.
 | Note / Details | `Note` | |
 | Due date, Add time | `Deadline` (`yyyy-mm-ddThh:mm:00`, or blank) | The date field and a time the script adds |
 | Assign to | `PrimaryStaffLead`, with `PrimaryStaffLeadName` for the log | The old form's flow, `flow/sharepoint/AssignStaff?CaseID={{CaseID}}` |
-| Tags | `Tags[]` | `$/_i4u_/Core/Cases/Value Lists/Case - Form Data/Case Value List - Note Tags` (new) |
-| Subtags | `Subtags[]` | `…/Case - Form Data/API - Value List - Note Subtags` (new), read by the script |
+| Tags | `Tags[]` | `$/_i4u_/Core/Cases/UnionSuite/Form Data/API - Value List - Note Tags` (moved and renamed, 5 December 2026; was `…/Value Lists/Case - Form Data/Case Value List - Note Tags`) |
+| Subtags | `Subtags[]` | `…/UnionSuite/Form Data/API - Value List - Note Subtags` (moved, 5 December 2026), read by the script |
 | | `NoteTagOptions`, `TagLabels` | Every note tag offered and its name: the flow only adds or removes those, and logs the names |
 | Completed | `Actioned` 1 or 0 | Drawn by the script |
 | What was done | `ActionedNotes` | |
@@ -149,7 +149,7 @@ file has uploaded. A staged file expires after 30 minutes.
   and when editing: `Note` (the row), `NoteTags` and `Files` (the note's
   attachments with their tags). It checks access (below). If the user can't
   open the case or the note, or the note isn't on the case, it answers
-  `Error` (and no note text) and the form disables Save.
+  `Error` (and no note text), and the form shows a notice in its place: a padlock, *Restricted note* (or *No access*, *Note not found*), the flow's message and Close (owner, 5 December 2026; `us-bf-blocked`, was the message in the footer of an empty form).
 - **`US Case Form: Note`** (`/cases/US/note`), in order:
   1. `JS_Prepare` reads the form, and `IF_Valid` refuses what's missing.
   2. `SQL_Check`: the case, the user's entity, and (editing) that the note
@@ -210,16 +210,17 @@ the note's (owner, 18 November 2026). Both flows check, in order:
 The rules are in all three flows (`ACCESS_RULES` in `flows/build-flows.cjs`): a
 flow can't call another flow's endpoint. If US Cases: Case Access Check
 changes, change step 2 here too. Refused, the prefill answers an error with
-no note text and the form disables Save; the save writes nothing.
+no note text and the form shows its notice in place of the fields; the save writes nothing.
 
 ## IQAs to create
 
-Two, copies of the case type lists for note tags (owner, 18 November 2026):
+Two, copies of the case type lists for note tags (owner, 18 November 2026),
+in the case forms' folder since 5 December 2026:
 
-- `$/_i4u_/Core/Cases/Value Lists/Case - Form Data/Case Value List - Note Tags`:
+- `$/_i4u_/Core/Cases/UnionSuite/Form Data/API - Value List - Note Tags`:
   the note tags, shaped like `Case Value List - CaseTags` (BeyondFormz fills
   the Tags list from it).
-- `$/_i4u_/Core/Cases/Value Lists/Case - Form Data/API - Value List - Note Subtags`:
+- `$/_i4u_/Core/Cases/UnionSuite/Form Data/API - Value List - Note Subtags`:
   the note subtags, shaped like `$/_i4u_/Core/Cases/UnionSuite/Manage Case/API - Value
   List - Subtypes`: `Ordinal`, `TagName`, `TagStatus` (yes/no; false is not
   offered) and `ParentTagOrdinal`, with an optional `ParentTagOrdinal` filter
