@@ -76,6 +76,7 @@ const ADMIN_EXPECT = [
   ['what columns does the meeting card show when opened', 'change-the-activity-card-details'],
   ['what does the prefix before the hyphen in a column do', 'field-group-columns'],
   ['which endpoints save a case', 'case-queries-and-endpoints'],
+  ['can I run my own flow after a case is created', 'add-steps-when-a-case-is-created'],
   ['what shortcuts does the case page need', 'case-shortcuts-and-popups']
 ];
 

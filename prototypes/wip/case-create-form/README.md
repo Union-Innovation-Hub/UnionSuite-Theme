@@ -142,9 +142,47 @@ each record, one log through `LogChangesToIMIS`):
     Title, Types, Subtypes, Description, Date of incident, Primary party,
     Workplace, Lead staff, Assigned staff, Priority, Access, Status,
     Created from; blank ones left out.
-11. Answers `{CaseID, CaseNum}` and the success message. A step that fails
+11. The client hook (owner, 27 November 2026): if the site has a flow named
+    `Client_Cases_Create`, it is run and waited for (see below). No such
+    flow and nothing happens.
+12. Answers `{CaseID, CaseNum}` and the success message. A step that fails
     after the case exists answers `Partial` with the step named and the
-    case linked.
+    case linked; so does a client hook that answers not saved
+    (`FailedStep` "the additional details", its message in `Detail`).
+
+**The client hook.** Core saves the case as it always does, and a client
+then does anything more in a flow of its own: write its own fields to its
+own table linked by the case's ordinal, say (owner, 27 November 2026:
+client fields are not stored in `i4u_UT_Cases`). Hooks are named
+`Client_<Module>_<Event>`; the update form's will be `Client_Cases_Update`.
+Client flows are built against this contract, so it stays stable:
+
+- **Input:** `{Event: "Cases.Create", CaseID, CaseNum, MemberID, UserID,
+  Body}`. `Body` is the form's whole post as the create flow received it:
+  strings by name, a multi-select joined with commas. A client's own fields
+  are named `client_…`; core's names are reserved.
+- **Answer:** the client flow's Finish activity output, stored on the
+  workflow instance (`propertyStorageProviders: {"Output":
+  "WorkflowInstance"}`) or the create flow cannot read it: `{Saved: true}`,
+  or `{Saved: false, Message: "…"}`. No answer counts as saved.
+- **Rules:** no HTTP endpoint on a client flow (it is reached only from the
+  core flow), and it checks what it is given: the core flow has checked
+  only the core fields.
+
+`node flows/build-client-hook-test.cjs` builds a test hook for the dev
+tenant (`dist/Imports/Client-Cases-Create-TEST.json`): one flow named
+`Client_Cases_Create` that writes nothing and answers by the case's title
+(`HOOK FAIL` in it: not saved; `HOOK FAULT`: it faults; anything else:
+saved), its message listing what it was given. Delete it on the site
+afterwards: while it exists, every case created runs it.
+
+Built, not yet run on a site. To test on the dev tenant: with no client
+flow (the Not Found path, which no flow has taken yet: `LogChangesToIMIS`
+always exists); with one that answers saved; one that answers not saved;
+and one that faults, to see what the form is told. Also unproven: Blocking
+mode itself (every other `RunWorkflow` here is FireAndForget), and where
+CloudToolz puts the answer (read as `Output().workflowOutput`, else the
+output itself).
 
 Dropped from the old flow: the six `Cases: Add History` summaries (the log
 replaces them), the creator's automatic staff row (now Assign me), browser

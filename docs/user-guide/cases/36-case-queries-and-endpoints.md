@@ -2,15 +2,16 @@
 id: case-queries-and-endpoints
 title: IQAs and endpoints the case page calls
 section: Technical
-answer: The theme runs core IQAs by path through `GET /api/query`, and saves through CloudToolz endpoints under `/cases/`. The flows have no hooks for site changes yet.
+answer: The theme runs core IQAs by path through `GET /api/query`, and saves through CloudToolz endpoints under `/cases/`. One flow has a hook for a site's own steps: Create case runs `Client_Cases_Create`.
 asks:
   - which IQAs does the case page use
   - what endpoints does the case page call
   - are there hooks in the case flows
   - what saves a case task
 keywords: [technical, IQA, api, query, endpoint, endpoints, CloudToolz, flow, flows, hook, hooks, quick-add, quick-update]
-related: [case-page-parts, case-shortcuts-and-popups, where-case-settings-live]
+related: [case-page-parts, case-shortcuts-and-popups, where-case-settings-live, add-steps-when-a-case-is-created]
 verify:
+  - The Create case hook (`Client_Cases_Create`) is built but has not run on a site. See the notes on *Add a site's steps when a case is created*.
   - Re-list these after any theme change that adds a case lookup or save.
   - The access check's entity rule is new (5 December 2026): before importing, confirm every user who should open cases, sysadmins and managers included, has a `UnionTemplate.EntityAccess` row for the cases' entity.
   - The quick Add task flow and the Tasks IQA now use `Title` (owner, 5 December 2026); not checked in the repo or on the site. The task title is unreleased, so no site has tasks to move across.
@@ -44,6 +45,7 @@ The client IQAs are in [Where a site's case settings live](#where-case-settings-
 
 | Endpoint | Does |
 | --- | --- |
+| `/Cases/US/Create-Case-Staff`, `/Cases/US/Create-Case-Staff/Prefill` | The Create case form (`Cases_CreateCase`): its save and its prefill. After the save it runs the site's `Client_Cases_Create` flow, if there is one. See *Hooks* below |
 | `/cases/quick-add/note`, `task`, `meeting`, `attachment`, `contact`, `staff` | The add forms' saves |
 | `/cases/quick-add/StaffList` | The case's staff, for pickers |
 | `/cases/quick-add/AttachmentTagList` | The attachment tags (`[{Ordinal, TagName}]`), for **Upload** and an attachment's edit |
@@ -75,4 +77,12 @@ The Tasks panel's IQA reads a task's title (`TaskTitle`, and `TaskTitleGeneric`,
 
 **Note tags:** a note's tags and subtags are saved to `i4u_UT_Tags` and show again in the note form. Nothing else on the case page shows them: the Tasks panel has a place for them (`TaskTags`, a comma-separated list), but its IQA returns that column blank, and the activity cards read no tags. Attachment tags are a separate list.
 
-**Hooks:** none yet. A site can't add its own steps to these flows without changing them. Hooks are planned and will be listed here.
+**Hooks:** a hook is a flow of the site's own that a core flow runs by name, so a site adds its steps without changing the core flow. A site without that flow sees no change. Hooks are named `Client_<Module>_<Event>`.
+
+| Hook | Run by | When | Given | Answers |
+| --- | --- | --- | --- | --- |
+| `Client_Cases_Create` | Create case (`/Cases/US/Create-Case-Staff`) | After the case, its staff, tags, note and change log are saved. The create flow waits for it | `{Event: "Cases.Create", CaseID, CaseNum, MemberID, UserID, Body}`; `Body` is the form's whole post | `{Saved: true}`, or `{Saved: false, Message}`. No answer counts as saved |
+
+Not saved answers the form `Partial`, with `FailedStep` *the additional details* and the hook's message in `Detail`: the case exists, and the form says its additional details could not be saved. How to build one is in [Add a site's steps when a case is created](#add-steps-when-a-case-is-created).
+
+No other flow has a hook yet. The quick add and quick update flows, the note form and Resolve case can't take a site's own steps without being changed. `Client_Cases_Update` is planned for the update form.

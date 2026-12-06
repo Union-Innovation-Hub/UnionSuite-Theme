@@ -112,11 +112,13 @@ const build = {
     property('Items', javascript(items), 'JavaScript')
   ]],
 
-  runWorkflow: (definition, input) => ['RunWorkflow', [
+  // mode: FireAndForget (the change log: started and left) or Blocking
+  // (a client hook: waited for, and its Finish output read back).
+  runWorkflow: (definition, input, mode = 'FireAndForget') => ['RunWorkflow', [
     property('WorkflowDefinitionId', javascript(definition), 'JavaScript'),
     property('Input', javascript(input), 'JavaScript'),
     property('PossibleOutcomes', none()),
-    property('Mode', literal('FireAndForget')),
+    property('Mode', literal(mode)),
     property('TenantId', none()),
     property('CorrelationId', none()),
     property('ContextId', none()),
@@ -390,6 +392,19 @@ const CONTACT = 'activities.IQA_Contact.ResultSet()[0]';
 // (an organisation has no jobs, so the form's Workplace is hidden). The
 // flow decides from the contact IQA's IsCompany ('true' or 'false'), which
 // it reads anyway, not from the form. Anyone else: the job chosen, or blank.
+// The client hook: a flow of this name, if the site has one, runs after the
+// case is saved. Client_<Module>_<Event> (owner, 27 November 2026), so the
+// update form's will be Client_Cases_Update.
+const CLIENT_HOOK = 'Client_Cases_Create';
+// Its answer, read loosely: the client flow's Finish output, which
+// CloudToolz hands back under workflowOutput.
+const HOOK_REPLY = `var reply = null;
+  try {
+    var hookOutput = activities.Hook_ClientCreate.Output();
+    reply = hookOutput ? (hookOutput.workflowOutput ?? hookOutput.WorkflowOutput ?? hookOutput) : null;
+  } catch (error) {
+    reply = null;
+  }`;
 const IS_COMPANY = `/^(true|1|yes)$/i.test(String(${CONTACT}.IsCompany ?? '').trim())`;
 const WORKPLACE = `(${IS_COMPANY} ? ${NEW}.memberId : ${NEW}.workplace)`;
 
@@ -881,6 +896,70 @@ setVariable('logChanges', {
   ['LogChangesToIMIS', 'Log Changes To IMIS', build.runWorkflow(
     "getWorkflowDefinitionIdByName('LogChangesToIMIS')", "getVariable('logChanges')"), 0, 20],
 
+  /* The client hook (owner, 27 November 2026). Core saves the case as it
+     always does; then, if the site has a flow named Client_Cases_Create, it
+     is run and waited for, so a client can do anything more with the case:
+     write its own fields (posted as client_…) to its own table, say. No
+     such flow (Not Found) and the case is created as ever.
+
+     The contract, which client flows are built against, so keep it stable:
+     - Its input: {Event, CaseID, CaseNum, MemberID, UserID, Body}. Body is
+       the form's whole post, as this flow received it (strings by name; a
+       multi-select arrives joined with commas).
+     - Its answer, as its Finish activity's output (stored on the workflow
+       instance, or this flow cannot read it): {Saved: true}, or
+       {Saved: false, Message: '…'}. No answer counts as saved.
+     - It has no HTTP endpoint of its own, and it checks what it is given:
+       this flow has checked only the core fields.
+
+     Not yet run on a site: Blocking mode, reading the answer back, the Not
+     Found path, and what a client flow that faults does to this one. */
+  ['JS_ClientHook', 'JS: Client Hook Input', build.script(`
+var body = activities.EndpointData.Output().Body;
+try {
+  // A plain copy: values kept in a flow variable come back as .NET types.
+  body = JSON.parse(JSON.stringify(body));
+} catch (error) {
+  // Passed as it arrived.
+}
+
+setVariable('clientHook', {
+    "Event": "Cases.Create",
+    "CaseID": String(${PREP}.CaseID),
+    "CaseNum": ${CASE_ORDINAL},
+    "MemberID": ${NEW}.memberId,
+    "UserID": ${NEW}.me,
+    "Body": body
+});
+`), 0, 21],
+
+  ['Hook_ClientCreate', 'Client Hook: Client_Cases_Create', build.runWorkflow(
+    `getWorkflowDefinitionIdByName('${CLIENT_HOOK}')`, "getVariable('clientHook')", 'Blocking'), 0, 22],
+
+  ['IF_HookSaved', 'IF: Client Hook Saved', build.when(`
+(function () {
+  ${HOOK_REPLY}
+  return !(reply && String(reply.Saved).toLowerCase() === 'false');
+})()
+`), 0, 23],
+
+  ['Response_HookFailed', 'HTTP Response - Client Hook Not Saved', build.respond(`
+// The case is whole; the client's flow said its own part was not saved.
+${HOOK_REPLY}
+var caseId = activities.SQL_Prepare.ResultSet()[0].CaseID;
+var caseNum = String(activities.iMIS_Case.ImisOrdinal());
+var link = '/Cases_ManageCase?CaseID=' + caseId + '&CaseNum=' + caseNum;
+
+return {
+  Partial: true,
+  CaseID: caseId,
+  CaseNum: caseNum,
+  FailedStep: 'the additional details',
+  Detail: String((reply && reply.Message) ?? ''),
+  "class-html-Message": ${MESSAGE('error', "'Case ' + caseId + ' was created, but its additional details could not be saved. <a href=\"' + link + '\">Open ' + caseId + '</a> to check it, or contact an administrator.'")}
+};
+`), 1, 24],
+
   ['Response_Created', 'HTTP Response - Created', build.respond(`
 // The form opens the case: from CaseID and CaseNum, or the link.
 var caseId = activities.SQL_Prepare.ResultSet()[0].CaseID;
@@ -902,7 +981,7 @@ return {
   CaseNum: caseNum,
   "class-html-Message": ${MESSAGE('success', "'Case: <a href=\"' + link + '\">' + caseId + '</a> Successfully Created'")}
 };
-`), 0, 21],
+`), 0, 24],
 
   ['Response_PartlySaved', 'HTTP Response - Partly Saved', build.respond(`
 // The case exists, but a later step failed. Name the step and link the case.
@@ -999,8 +1078,14 @@ return {
   ['iMIS_NoteLink', 'False', 'Response_PartlySaved'],
 
   ['JS_CreateLogContext', 'Done', 'LogChangesToIMIS'],
-  ['LogChangesToIMIS', 'Done', 'Response_Created'],
-  ['LogChangesToIMIS', 'Not Found', 'Response_Created']
+  ['LogChangesToIMIS', 'Done', 'JS_ClientHook'],
+  ['LogChangesToIMIS', 'Not Found', 'JS_ClientHook'],
+
+  ['JS_ClientHook', 'Done', 'Hook_ClientCreate'],
+  ['Hook_ClientCreate', 'Done', 'IF_HookSaved'],
+  ['Hook_ClientCreate', 'Not Found', 'Response_Created'],
+  ['IF_HookSaved', 'True', 'Response_Created'],
+  ['IF_HookSaved', 'False', 'Response_HookFailed']
 ]);
 
 /* ---------- The export ---------- */
