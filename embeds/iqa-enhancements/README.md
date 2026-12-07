@@ -71,7 +71,8 @@ in the standalone script.
   - Relations as a **join tree** from the first object, with each join type
     and delete beside it; separate groups and suspicious joins are flagged.
     An object joined to two others on one path gets a line from each.
-    A cross join sits under the first object, marked "every combination".
+    Cross-joined objects sit in a grey block of their own under the tree,
+    "Cross joined to" the first object, not on a branch.
     **List** in the Relations heading restores the standard view.
   - **Branchify**: limits results to entities the signed-in user can access by
     adding `i4u_UT_EntityAccess` and the filter Contact Key = `"@LoggedInUser"`,

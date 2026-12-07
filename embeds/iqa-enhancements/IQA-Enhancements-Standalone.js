@@ -68,7 +68,7 @@
   }
   if (window.UnionSuiteIqaStandalone) return;
   if (!/\/QueryBuilder\/Design\.aspx$|\/AsiCommon\/Controls\/IQA\/Default\.aspx$/i.test(location.pathname)) return;
-  window.UnionSuiteIqaStandalone = Object.freeze({ version: "227a470019" });
+  window.UnionSuiteIqaStandalone = Object.freeze({ version: "8c617dbe34" });
 
   const style = document.createElement('style');
   style.id = 'iqa-standalone-css';
@@ -4327,7 +4327,11 @@ function createRelationshipWorkspace() {
       // source filters the rows above it and adds no columns. Not Exist keeps
       // only rows with no match, so it is drawn as an exclusion.
       // A cross join has no condition, so it reads "every combination" where
-      // another join shows its fields.
+      // another join shows its fields. Its source matches nothing in the tree,
+      // so it is not drawn as a branch: it sits in a block of its own under
+      // the tree, like a source with no join, but neutral, not amber, because
+      // it is a join someone chose. Anything joined to it branches from it.
+      const crossed = [];
       const CROSS_TEXT = 'every combination of rows';
       const alsoText = (edge, alias) => (edge.cross ? 'Also cross joined to ' : 'Also joined to ') + alias;
       const kindOf = edge => edge.cross ? ' is-cross' : /^Left\|/.test(edge.type) ? ' is-optional' : /^NotExist\|/.test(edge.type) ? ' is-exclude' : /^Exist\|/.test(edge.type) ? ' is-filter' : '';
@@ -4380,7 +4384,7 @@ function createRelationshipWorkspace() {
       const lineBySource = new Map(), wrapBySource = new Map(), merges = [];
       function branch(node, groupRoot) {
         const source = sourceRows[node.index];
-        const wrap = el('div', null, node.edge ? 'iqa-join-branch' + kindOf(node.edge) : 'iqa-join-root');
+        const wrap = el('div', null, node.edge && !node.edge.cross ? 'iqa-join-branch' + kindOf(node.edge) : 'iqa-join-root');
         const line = el('div', null, 'iqa-join-node');
         lineBySource.set(node.index, line); wrapBySource.set(node.index, wrap);
         // A filter adds no columns, so its name is muted; Not Exist also gets ⊘.
@@ -4431,12 +4435,20 @@ function createRelationshipWorkspace() {
         // Joins first, then Exists and Not Exist filters: those are conditions,
         // not data sources. Otherwise source order is kept (the sort is stable).
         const filtering = child => /Exist\|/.test(child.edge?.type || '') ? 1 : 0;
-        [...node.children].sort((a, b) => filtering(a) - filtering(b)).forEach(child => wrap.appendChild(branch(child, groupRoot)));
+        [...node.children].sort((a, b) => filtering(a) - filtering(b)).forEach(child => {
+          if (child.edge.cross) crossed.push(branch(child, child)); else wrap.appendChild(branch(child, groupRoot));
+        });
         return wrap;
       }
       const treePanel = el('section', null, 'iqa-join-tree');
       const summary = el('p', '', 'iqa-join-tree-summary');
       const trees = [branch(forest[0], forest[0])];
+      if (crossed.length) {
+        const block = el('div', null, 'iqa-join-cross');
+        block.appendChild(el('div', 'Cross joined to ' + rootAlias, 'iqa-join-detached-title'));
+        block.append(...crossed);
+        trees.push(block);
+      }
       if (forest.length > 1) {
         const detached = el('div', null, 'iqa-join-detached');
         detached.appendChild(el('div', 'Not joined to ' + rootAlias, 'iqa-join-detached-title'));
@@ -4507,7 +4519,7 @@ function createRelationshipWorkspace() {
         }
       }
       const apart = forest.slice(1).reduce(function count(total, node) { return node.children.reduce(count, total + 1); }, 0);
-      summary.append(sourceRows.length + ' business objects · ' + (apart ? apart + ' not joined to ' + rootAlias : 'all joined'));
+      summary.append(sourceRows.length + ' business objects · ' + (apart ? apart + ' not joined to ' + rootAlias : crossed.length ? 'all joined, ' + crossed.length + ' by cross join' : 'all joined'));
       if (warnings) {
         const WARNINGS_KEY = 'iqa:join-warnings-open';
         const toggle = el('button', warnings + (warnings === 1 ? ' warning' : ' warnings'), 'iqa-join-warnings-toggle'); toggle.type = 'button';
@@ -4728,6 +4740,8 @@ function createRelationshipWorkspace() {
     .iqa-join-warning{position:relative;padding:1px 0 4px 24px;font-size:12px;line-height:1.5;color:var(--iqae-text-strong,#1c2024)}
     .iqa-join-warning::before{content:"!";position:absolute;left:2px;top:2px;display:flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;background:var(--iqae-warning,#b45309);color:#fff;font-size:11px;font-weight:700}
     .iqa-join-detached{margin-top:12px;padding:8px 12px;border-radius:6px;background:var(--iqae-warning-bg,#fdf3e1)}
+    .iqa-join-cross{margin-top:12px;padding:8px 12px;border-radius:6px;background:var(--iqae-bg-sunken,#f1f3f5)}
+    .iqa-join-cross .iqa-join-type.is-cross select{border-color:var(--iqae-border-strong,#94a3b8);background-color:var(--iqae-bg-surface,#fff)}
     .iqa-join-detached-title{margin-bottom:4px;font-size:12px;font-weight:600}
     .iqa-relation-tag{display:inline-block;margin-left:8px;padding:1px 8px;border:1px dashed var(--iqae-border-strong,#94a3b8);border-radius:999px;font-size:12px;line-height:1.5;vertical-align:middle;white-space:nowrap;color:var(--iqae-text-muted,#545962)}
     .iqa-relation-tag.is-check{border:1px solid var(--iqae-warning,#b45309);color:var(--iqae-text-strong,#1c2024);background:var(--iqae-warning-bg,#fdf3e1)}
