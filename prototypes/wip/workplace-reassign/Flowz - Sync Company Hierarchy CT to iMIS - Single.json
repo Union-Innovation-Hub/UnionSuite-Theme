@@ -1,0 +1,471 @@
+{
+  "hierarchies": [
+    {
+      "id": 1980,
+      "coreOrgId": null,
+      "parentId": 30,
+      "isFolder": false,
+      "excludeFromWorkflowInstancesDisplay": false,
+      "definitionId": "d362207ac81d478db163b44a5602951b",
+      "displayName": "Sync: Company Hierarchy CT to iMIS: Single",
+      "version": 1,
+      "isPublished": true,
+      "createdAt": "2026-12-03T13:58:00.69523+00:00",
+      "lastExecutedAt": null,
+      "avgRuntime": null,
+      "latestInstanceStatus": null,
+      "protected": false,
+      "cronSetting": null,
+      "endpointPath": null,
+      "inMaintenanceWindow": false,
+      "securedEndpoint": "green",
+      "createdBy": "17b7df1b-5e7c-40ea-ad3b-c164fa77e754",
+      "updatedBy": "17b7df1b-5e7c-40ea-ad3b-c164fa77e754",
+      "hasChildRecords": false
+    }
+  ],
+  "flowz": [
+    {
+      "definitionId": "d362207ac81d478db163b44a5602951b",
+      "versionId": "534132da23884009b4b4d1205d69f6d6",
+      "name": "SyncCompanyHierarchyToiMISSingle",
+      "displayName": "Sync: Company Hierarchy CT to iMIS: Single",
+      "description": "Syncs the company hierarchy rows for one organisation and everything beneath it from CloudToolz to iMIS. Called by RunWorkflow with { Id } or { Ids }.",
+      "version": 1,
+      "variables": {
+        "data": {}
+      },
+      "customAttributes": {
+        "data": {}
+      },
+      "isSingleton": false,
+      "persistenceBehavior": "WorkflowBurst",
+      "deleteCompletedInstances": false,
+      "isPublished": true,
+      "isLatest": true,
+      "createdAt": "2026-12-03T13:58:00.69523Z",
+      "activities": [
+        {
+          "activityId": "08a1644a-9160-4a02-9385-f7a65584b9bd",
+          "type": "RunJavaScript",
+          "name": "ResolveIds",
+          "displayName": "Resolve IDs",
+          "x": 275,
+          "y": 40,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Script",
+              "expressions": {
+                "Literal": "// Input from RunWorkflow: { \"Id\": \"<iMIS ID>\" } or { \"Ids\": [\"<iMIS ID>\", ...] }.\n// Each ID is an organisation whose place in the hierarchy changed. The flow\n// syncs that organisation and everything beneath it.\nvar source = input;\nif (typeof source === \"string\") {\n    try { source = JSON.parse(source); } catch (e) { source = { Id: source }; }\n}\nif (!source) source = {};\n// Started over HTTP for a test: the values are in the request body.\nif (source.Body) source = source.Body;\nif (typeof source === \"string\") {\n    try { source = JSON.parse(source); } catch (e) { source = {}; }\n}\n\nvar raw = [];\nif (Array.isArray(source.Ids)) raw = source.Ids;\nelse if (source.Id !== undefined && source.Id !== null) raw = [source.Id];\n\nvar ids = [];\nfor (var i = 0; i < raw.length; i++) {\n    var id = String(raw[i]).trim();\n    // IDs go into a LIKE pattern, so only plain ID characters are accepted.\n    if (/^[A-Za-z0-9-]+$/.test(id) && ids.indexOf(id) === -1) ids.push(id);\n}\n\nvar result = {};\nresult.ids = ids;\nresult.hasIds = ids.length > 0;\nresult.parameters = JSON.stringify([{ Name: \"@ids\", Value: JSON.stringify(ids) }]);\nreturn result;\n"
+              }
+            },
+            {
+              "name": "PossibleOutcomes",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "2eeb86fa-3d6d-4c65-adc6-2c02889a4335",
+          "type": "If",
+          "displayName": "Any IDs to sync",
+          "x": 275,
+          "y": 291,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Condition",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "activities.ResolveIds.Output().hasIds"
+              }
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "4abc8a75-23b7-4917-82b4-1de0a8209717",
+          "type": "ExecuteSqlAgainstCloudToolz",
+          "name": "AffectedWithNoImisId",
+          "displayName": "Affected records not yet in iMIS",
+          "x": 275,
+          "y": 542,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "ExpectedResults",
+              "expressions": {
+                "Literal": "Result Set"
+              }
+            },
+            {
+              "name": "Script",
+              "expressions": {
+                "Literal": "SELECT O.iMISID as ID, CH.Name, CH.Root_ID, CH.RootName, CH.OrgCode, CH.Depth, CH.Sort, CH.CO_ID, CH.ID as CloudToolzID\nFROM [UnionTemplate].[i4u_CompanyHierarchy] CH\nINNER JOIN [ZenCrm].[Organisations] O ON CH.Id = O.Id\nWHERE (CH.ImisId IS NULL OR CH.ImisId = '')\nAND EXISTS (\n    SELECT 1 FROM OPENJSON(@ids) i\n    WHERE CH.Sort COLLATE DATABASE_DEFAULT LIKE '%/' + i.value COLLATE DATABASE_DEFAULT + '/%'\n)\n"
+              }
+            },
+            {
+              "name": "Parameters",
+              "expressions": {
+                "JavaScript": "activities.ResolveIds.Output().parameters"
+              },
+              "syntax": "JavaScript"
+            },
+            {
+              "name": "Timeout",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "6b9edf47-b44f-48ee-9cd3-858574e35a65",
+          "type": "If",
+          "displayName": "Any records to insert",
+          "x": 275,
+          "y": 793,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Condition",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "activities.AffectedWithNoImisId.ResultSet().length > 0"
+              }
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "68131f95-9ac3-45cb-af0d-06a4b0a26e16",
+          "type": "BulkDataSourceOperation",
+          "name": "AffectedInserted",
+          "displayName": "Insert into i4u_UT_CompanyHierarchy",
+          "x": 40,
+          "y": 1044,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "DataSource",
+              "expressions": {
+                "Literal": "Party|i4u_UT_CompanyHierarchy|Single"
+              }
+            },
+            {
+              "name": "DataSourceOperation",
+              "expressions": {
+                "Literal": "Insert"
+              }
+            },
+            {
+              "name": "CollectionToProcess",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "activities.AffectedWithNoImisId.ResultSet()"
+              }
+            },
+            {
+              "name": "KeyField",
+              "expressions": {}
+            },
+            {
+              "name": "SwitchOnStopwatch",
+              "expressions": {}
+            },
+            {
+              "name": "MaxDegreeOfParallelism",
+              "expressions": {}
+            },
+            {
+              "name": "DataSourceType",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "fa2a04b1-b0fa-44ec-a138-6dc6bf38b7be",
+          "type": "ExecuteSqlAgainstCloudToolz",
+          "name": "UpdateImisId",
+          "displayName": "Update iMIS ID in CT",
+          "x": 40,
+          "y": 1295,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "ExpectedResults",
+              "expressions": {
+                "Literal": "Result Set"
+              }
+            },
+            {
+              "name": "Script",
+              "expressions": {
+                "Literal": "UPDATE CH\nSET ImisId = u.ID\nFROM UnionTemplate.i4u_CompanyHierarchy CH\nINNER JOIN \nOPENJSON(@input)\nWITH\n( \n    ID int '$.ID',\n    CloudToolzID int '$.CloudToolzID'\n) AS u\nON CH.Id = u.CloudToolzID;\n"
+              }
+            },
+            {
+              "name": "Parameters",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "JSON.stringify([{ Name: \"@input\", Value: JSON.stringify(activities.AffectedInserted.CollectionProcessed()) }])"
+              }
+            },
+            {
+              "name": "Timeout",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "31fa53e9-522b-4145-af52-9b3842ecf7a0",
+          "type": "ExecuteSqlAgainstCloudToolz",
+          "name": "AffectedWithImisId",
+          "displayName": "Affected records already in iMIS",
+          "x": 275,
+          "y": 1546,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "ExpectedResults",
+              "expressions": {
+                "Literal": "Result Set"
+              }
+            },
+            {
+              "name": "Script",
+              "expressions": {
+                "Literal": "SELECT O.iMISID as ID, CH.Name, CH.Root_ID, CH.RootName, CH.OrgCode, CH.Depth, CH.Sort, CH.CO_ID, CH.ID as CloudToolzID\nFROM [UnionTemplate].[i4u_CompanyHierarchy] CH\nINNER JOIN [ZenCrm].[Organisations] O ON CH.Id = O.Id\nWHERE CH.ImisId <> ''\nAND EXISTS (\n    SELECT 1 FROM OPENJSON(@ids) i\n    WHERE CH.Sort COLLATE DATABASE_DEFAULT LIKE '%/' + i.value COLLATE DATABASE_DEFAULT + '/%'\n)\n"
+              }
+            },
+            {
+              "name": "Parameters",
+              "expressions": {
+                "JavaScript": "activities.ResolveIds.Output().parameters"
+              },
+              "syntax": "JavaScript"
+            },
+            {
+              "name": "Timeout",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "4425b0dd-247b-4e60-ae9b-cb5e70407d7c",
+          "type": "If",
+          "displayName": "Any records to update",
+          "x": 275,
+          "y": 1797,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Condition",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "activities.AffectedWithImisId.ResultSet().length > 0"
+              }
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "9c360d00-6e6d-408d-8400-2fd0402b0cc6",
+          "type": "BulkDataSourceOperation",
+          "displayName": "Update i4u_UT_CompanyHierarchy",
+          "x": 40,
+          "y": 2048,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "DataSource",
+              "expressions": {
+                "Literal": "Party|i4u_UT_CompanyHierarchy|Single"
+              }
+            },
+            {
+              "name": "DataSourceOperation",
+              "expressions": {
+                "Literal": "Update"
+              }
+            },
+            {
+              "name": "CollectionToProcess",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "activities.AffectedWithImisId.ResultSet()"
+              }
+            },
+            {
+              "name": "KeyField",
+              "expressions": {}
+            },
+            {
+              "name": "SwitchOnStopwatch",
+              "expressions": {}
+            },
+            {
+              "name": "MaxDegreeOfParallelism",
+              "expressions": {}
+            },
+            {
+              "name": "DataSourceType",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {},
+          "name": "AffectedUpdated"
+        },
+        {
+          "activityId": "0b2f67dd-5303-4e96-9c0f-4e4023b4d885",
+          "type": "Finish",
+          "displayName": "Finish",
+          "x": 275,
+          "y": 2299,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "ActivityOutput",
+              "expressions": {}
+            },
+            {
+              "name": "OutcomeNames",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "5da221cd-8551-4a8c-9768-4232188ee090",
+          "type": "Fault",
+          "displayName": "Fault",
+          "x": 620,
+          "y": 2299,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Message",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        }
+      ],
+      "connections": [
+        {
+          "sourceActivityId": "08a1644a-9160-4a02-9385-f7a65584b9bd",
+          "targetActivityId": "2eeb86fa-3d6d-4c65-adc6-2c02889a4335",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "2eeb86fa-3d6d-4c65-adc6-2c02889a4335",
+          "targetActivityId": "4abc8a75-23b7-4917-82b4-1de0a8209717",
+          "outcome": "True"
+        },
+        {
+          "sourceActivityId": "2eeb86fa-3d6d-4c65-adc6-2c02889a4335",
+          "targetActivityId": "0b2f67dd-5303-4e96-9c0f-4e4023b4d885",
+          "outcome": "False"
+        },
+        {
+          "sourceActivityId": "4abc8a75-23b7-4917-82b4-1de0a8209717",
+          "targetActivityId": "6b9edf47-b44f-48ee-9cd3-858574e35a65",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "4abc8a75-23b7-4917-82b4-1de0a8209717",
+          "targetActivityId": "5da221cd-8551-4a8c-9768-4232188ee090",
+          "outcome": "Error"
+        },
+        {
+          "sourceActivityId": "6b9edf47-b44f-48ee-9cd3-858574e35a65",
+          "targetActivityId": "68131f95-9ac3-45cb-af0d-06a4b0a26e16",
+          "outcome": "True"
+        },
+        {
+          "sourceActivityId": "6b9edf47-b44f-48ee-9cd3-858574e35a65",
+          "targetActivityId": "31fa53e9-522b-4145-af52-9b3842ecf7a0",
+          "outcome": "False"
+        },
+        {
+          "sourceActivityId": "68131f95-9ac3-45cb-af0d-06a4b0a26e16",
+          "targetActivityId": "fa2a04b1-b0fa-44ec-a138-6dc6bf38b7be",
+          "outcome": "Successful"
+        },
+        {
+          "sourceActivityId": "68131f95-9ac3-45cb-af0d-06a4b0a26e16",
+          "targetActivityId": "5da221cd-8551-4a8c-9768-4232188ee090",
+          "outcome": "Failed"
+        },
+        {
+          "sourceActivityId": "fa2a04b1-b0fa-44ec-a138-6dc6bf38b7be",
+          "targetActivityId": "31fa53e9-522b-4145-af52-9b3842ecf7a0",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "fa2a04b1-b0fa-44ec-a138-6dc6bf38b7be",
+          "targetActivityId": "5da221cd-8551-4a8c-9768-4232188ee090",
+          "outcome": "Error"
+        },
+        {
+          "sourceActivityId": "31fa53e9-522b-4145-af52-9b3842ecf7a0",
+          "targetActivityId": "4425b0dd-247b-4e60-ae9b-cb5e70407d7c",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "31fa53e9-522b-4145-af52-9b3842ecf7a0",
+          "targetActivityId": "5da221cd-8551-4a8c-9768-4232188ee090",
+          "outcome": "Error"
+        },
+        {
+          "sourceActivityId": "4425b0dd-247b-4e60-ae9b-cb5e70407d7c",
+          "targetActivityId": "9c360d00-6e6d-408d-8400-2fd0402b0cc6",
+          "outcome": "True"
+        },
+        {
+          "sourceActivityId": "4425b0dd-247b-4e60-ae9b-cb5e70407d7c",
+          "targetActivityId": "0b2f67dd-5303-4e96-9c0f-4e4023b4d885",
+          "outcome": "False"
+        },
+        {
+          "sourceActivityId": "9c360d00-6e6d-408d-8400-2fd0402b0cc6",
+          "targetActivityId": "0b2f67dd-5303-4e96-9c0f-4e4023b4d885",
+          "outcome": "Successful"
+        },
+        {
+          "sourceActivityId": "9c360d00-6e6d-408d-8400-2fd0402b0cc6",
+          "targetActivityId": "5da221cd-8551-4a8c-9768-4232188ee090",
+          "outcome": "Failed"
+        }
+      ],
+      "id": "534132da23884009b4b4d1205d69f6d6"
+    }
+  ],
+  "schedules": []
+}

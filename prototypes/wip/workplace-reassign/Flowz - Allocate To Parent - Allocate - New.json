@@ -1,0 +1,609 @@
+{
+  "hierarchies": [
+    {
+      "id": 1816,
+      "coreOrgId": null,
+      "parentId": 814,
+      "isFolder": false,
+      "excludeFromWorkflowInstancesDisplay": false,
+      "definitionId": "2cbab255d24f4ccfb073485e73f5a23b",
+      "displayName": "Allocate To Parent: Allocate - New",
+      "version": 4,
+      "isPublished": true,
+      "createdAt": "2026-12-03T13:38:06.2323623+00:00",
+      "lastExecutedAt": "2026-12-03T13:33:20.1503084+00:00",
+      "avgRuntime": null,
+      "latestInstanceStatus": "Finished",
+      "protected": false,
+      "cronSetting": null,
+      "endpointPath": "api/UnionTemplate/AllocateToParent/Allocate",
+      "inMaintenanceWindow": false,
+      "securedEndpoint": "green",
+      "createdBy": "5d690854-61bd-4f96-a236-ed07d16755d8",
+      "updatedBy": "5d690854-61bd-4f96-a236-ed07d16755d8",
+      "hasChildRecords": false
+    }
+  ],
+  "flowz": [
+    {
+      "definitionId": "2cbab255d24f4ccfb073485e73f5a23b",
+      "versionId": "e1e43b60cf1741f3980b6290a7c4f799",
+      "name": "Allocate To Parent: Allocate - New",
+      "displayName": "Allocate To Parent: Allocate - New",
+      "description": "Allocate To Parent - triggered from the confirm page; reads PartyId and ParentPartyId from the JSON request body (no form)",
+      "version": 4,
+      "variables": {
+        "data": {}
+      },
+      "customAttributes": {
+        "data": {}
+      },
+      "isSingleton": false,
+      "persistenceBehavior": "WorkflowBurst",
+      "deleteCompletedInstances": false,
+      "isPublished": true,
+      "isLatest": true,
+      "createdAt": "2026-12-03T13:38:06.2323623Z",
+      "activities": [
+        {
+          "activityId": "e9a314d0-a015-49a0-b86c-e6e1b2a70156",
+          "type": "HttpEndpoint",
+          "name": "EndpointData",
+          "displayName": "HTTP Endpoint",
+          "x": 275,
+          "y": 40,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Path",
+              "expressions": {
+                "Literal": "api/UnionTemplate/AllocateToParent/Allocate"
+              }
+            },
+            {
+              "name": "Methods",
+              "expressions": {
+                "Json": "[\"POST\"]"
+              }
+            },
+            {
+              "name": "ReadContent",
+              "expressions": {
+                "Literal": "true"
+              }
+            },
+            {
+              "name": "TargetType",
+              "expressions": {}
+            },
+            {
+              "name": "Schema",
+              "syntax": "Literal",
+              "expressions": {
+                "Literal": ""
+              }
+            },
+            {
+              "name": "Authorize",
+              "expressions": {}
+            },
+            {
+              "name": "Policy",
+              "expressions": {}
+            },
+            {
+              "name": "AuthorizeWithCustomHeader",
+              "expressions": {}
+            },
+            {
+              "name": "CustomHeaderName",
+              "expressions": {}
+            },
+            {
+              "name": "CustomHeaderValue",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "72d622b4-825d-4a9f-84ce-19677da8af68",
+          "type": "RequestAuthorization",
+          "displayName": "Request Authorization",
+          "x": 275,
+          "y": 314,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Role",
+              "expressions": {}
+            },
+            {
+              "name": "HttpRequest",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "activities.EndpointData.Output()"
+              }
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "2329e984-e26e-48ac-a5bc-b426e2a1baae",
+          "type": "RunJavaScript",
+          "name": "RequestValidation",
+          "displayName": "Request Validation",
+          "x": 275,
+          "y": 565,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Script",
+              "syntax": "Literal",
+              "expressions": {
+                "Literal": "// Reads the IDs from the JSON request body sent by the confirm page:\n// { \"PartyId\": \"<workplace ID>\", \"ParentPartyId\": \"<new employer ID>\" }\nvar body = activities.EndpointData.Output().Body;\n\n// The body arrives parsed when the request is application/json; parse it\n// here if it arrives as text.\nif (typeof body === \"string\") {\n    try { body = JSON.parse(body); } catch (e) { body = null; }\n}\nif (!body) body = {};\n\nfunction getValue(name) {\n    var v = body[name];\n    if (v === undefined || v === null) return \"\";\n    return String(v).trim();\n}\n\nvar result = {};\nresult.isValid = true;\nresult.response = \"\";\nresult.partyId = getValue(\"PartyId\");\nresult.parentPartyId = getValue(\"ParentPartyId\");\n\nif (!result.partyId) {\n    result.isValid = false;\n    result.response += \"Missing workplace ID.\";\n}\nif (!result.parentPartyId) {\n    result.isValid = false;\n    result.response += \" Missing parent company ID.\";\n}\nif (result.isValid && result.partyId === result.parentPartyId) {\n    result.isValid = false;\n    result.response += \" Selected company cannot be the same as the target workplace.\";\n}\n\nresult.response = result.response.trim();\nreturn result;\n"
+              }
+            },
+            {
+              "name": "PossibleOutcomes",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "84db894e-6d48-4cea-b21e-a311c7cdfc6c",
+          "type": "If",
+          "displayName": "Is Request Valid",
+          "x": 275,
+          "y": 816,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Condition",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "activities.RequestValidation.Output().isValid"
+              }
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "a7cf62cc-dd16-4279-ad6a-9e84d0d11577",
+          "type": "Finish",
+          "displayName": "Finish",
+          "x": 40,
+          "y": 2322,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "ActivityOutput",
+              "expressions": {}
+            },
+            {
+              "name": "OutcomeNames",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "dd410688-af02-47b1-91b6-db687c0eda84",
+          "type": "WriteHttpResponse",
+          "displayName": "HTTP Response - Invalid",
+          "x": 510,
+          "y": 1067,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Content",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "function escapeHtml(s) {\r\n  return String(s).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\").replace(/\"/g, \"&quot;\");\r\n}\r\nvar message = activities.RequestValidation.Output().response;\r\nreturn `<div class=\"AsiError AsiErrorIcon\">${escapeHtml(message)}</div>`;"
+              }
+            },
+            {
+              "name": "ContentType",
+              "expressions": {
+                "Literal": "text/html"
+              }
+            },
+            {
+              "name": "StatusCode",
+              "expressions": {
+                "Literal": "BadRequest"
+              }
+            },
+            {
+              "name": "CharSet",
+              "expressions": {
+                "Literal": "utf-8"
+              }
+            },
+            {
+              "name": "ResponseHeaders",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "355da94b-bb67-496d-bdc1-ad19759ff21a",
+          "type": "WriteHttpResponse",
+          "displayName": "HTTP Response - Success",
+          "x": 40,
+          "y": 2071,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Content",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "`<div class=\"AsiSuccess AsiSuccessIcon\">Parent Record Assigned Successfully</div>`;"
+              }
+            },
+            {
+              "name": "ContentType",
+              "expressions": {
+                "Literal": "text/html"
+              }
+            },
+            {
+              "name": "StatusCode",
+              "expressions": {
+                "Literal": "OK"
+              }
+            },
+            {
+              "name": "CharSet",
+              "expressions": {
+                "Literal": "utf-8"
+              }
+            },
+            {
+              "name": "ResponseHeaders",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "76ceeba4-9a83-4caa-8fd0-c993a5311207",
+          "type": "WriteHttpResponse",
+          "displayName": "HTTP Response - Update Failed",
+          "x": 510,
+          "y": 1318,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Content",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "function escapeHtml(s) {\r\n  return String(s).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\").replace(/\"/g, \"&quot;\");\r\n}\r\nvar message = activities.UpdateCompanyID.Output().response || \"Failed to assign parent record.\";\r\nreturn `<div class=\"AsiError AsiErrorIcon\">${escapeHtml(message)}</div>`;"
+              }
+            },
+            {
+              "name": "ContentType",
+              "expressions": {
+                "Literal": "text/html"
+              }
+            },
+            {
+              "name": "StatusCode",
+              "expressions": {
+                "Literal": "InternalServerError"
+              }
+            },
+            {
+              "name": "CharSet",
+              "expressions": {
+                "Literal": "utf-8"
+              }
+            },
+            {
+              "name": "ResponseHeaders",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "be0fdf05-f6d0-4bfb-9544-323be1f64f0d",
+          "type": "Fault",
+          "displayName": "Fault",
+          "x": 520,
+          "y": 1560,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "Message",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "f5062a03-74bd-4c76-ab6b-5dd069a75316",
+          "type": "UpdateOrgParentPartyId",
+          "name": "UpdateCompanyID",
+          "displayName": "UpdateCompanyID",
+          "x": 40,
+          "y": 1067,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "PartyId",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "activities.RequestValidation.Output().partyId"
+              }
+            },
+            {
+              "name": "ParentPartyId",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "activities.RequestValidation.Output().parentPartyId"
+              }
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "e4cc727a-d0a6-4ff8-817f-76fae4943a61",
+          "type": "RunWorkflow",
+          "name": "RunOrgSync",
+          "displayName": "Run Org Sync",
+          "x": 40,
+          "y": 1318,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "WorkflowDefinitionId",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "getWorkflowDefinitionIdByName(\"SyncOrgsParent\")"
+              }
+            },
+            {
+              "name": "Input",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "({\r\n   \"Type\":\"Single\",\r\n   \"Id\": activities.RequestValidation.Output().partyId,\r\n   \"IdType\": \"Imis\"\r\n})"
+              }
+            },
+            {
+              "name": "PossibleOutcomes",
+              "expressions": {}
+            },
+            {
+              "name": "Mode",
+              "expressions": {
+                "Literal": "Blocking"
+              }
+            },
+            {
+              "name": "TenantId",
+              "expressions": {}
+            },
+            {
+              "name": "CorrelationId",
+              "expressions": {}
+            },
+            {
+              "name": "ContextId",
+              "expressions": {}
+            },
+            {
+              "name": "CustomAttributes",
+              "expressions": {}
+            },
+            {
+              "name": "RetryFailedActivities",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "54024c76-ac83-448b-bbf5-99870244a719",
+          "type": "RunWorkflow",
+          "name": "RunCompanyHierarchySync",
+          "displayName": "Run CompanyHierarchy Sync (single)",
+          "x": 40,
+          "y": 1820,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "WorkflowDefinitionId",
+              "syntax": "JavaScript",
+              "expressions": {
+                "JavaScript": "getWorkflowDefinitionIdByName(\"SyncCompanyHierarchyToiMISSingle\")"
+              }
+            },
+            {
+              "name": "Input",
+              "expressions": {
+                "JavaScript": "({\n   \"Id\": activities.RequestValidation.Output().partyId\n})"
+              },
+              "syntax": "JavaScript"
+            },
+            {
+              "name": "PossibleOutcomes",
+              "expressions": {}
+            },
+            {
+              "name": "Mode",
+              "expressions": {
+                "Literal": "DispatchAndForget"
+              }
+            },
+            {
+              "name": "TenantId",
+              "expressions": {}
+            },
+            {
+              "name": "CorrelationId",
+              "expressions": {}
+            },
+            {
+              "name": "ContextId",
+              "expressions": {}
+            },
+            {
+              "name": "CustomAttributes",
+              "expressions": {}
+            },
+            {
+              "name": "RetryFailedActivities",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        },
+        {
+          "activityId": "5569727e-1a8e-4ed8-9d20-fd6287e44745",
+          "type": "ExecuteSqlAgainstCloudToolz",
+          "name": "CompanyHierarchySP",
+          "displayName": "ZenQL CompanyHierarchy SP",
+          "x": 40,
+          "y": 1569,
+          "persistWorkflow": false,
+          "loadWorkflowContext": false,
+          "saveWorkflowContext": false,
+          "properties": [
+            {
+              "name": "ExpectedResults",
+              "expressions": {
+                "Literal": "Result Set"
+              }
+            },
+            {
+              "name": "Script",
+              "expressions": {
+                "Literal": "exec [UnionTemplate].[sp_sys_updateCompanyHierarchy]"
+              }
+            },
+            {
+              "name": "Parameters",
+              "expressions": {}
+            },
+            {
+              "name": "Timeout",
+              "expressions": {}
+            }
+          ],
+          "propertyStorageProviders": {}
+        }
+      ],
+      "connections": [
+        {
+          "sourceActivityId": "e9a314d0-a015-49a0-b86c-e6e1b2a70156",
+          "targetActivityId": "72d622b4-825d-4a9f-84ce-19677da8af68",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "72d622b4-825d-4a9f-84ce-19677da8af68",
+          "targetActivityId": "2329e984-e26e-48ac-a5bc-b426e2a1baae",
+          "outcome": "True"
+        },
+        {
+          "sourceActivityId": "2329e984-e26e-48ac-a5bc-b426e2a1baae",
+          "targetActivityId": "84db894e-6d48-4cea-b21e-a311c7cdfc6c",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "84db894e-6d48-4cea-b21e-a311c7cdfc6c",
+          "targetActivityId": "dd410688-af02-47b1-91b6-db687c0eda84",
+          "outcome": "False"
+        },
+        {
+          "sourceActivityId": "355da94b-bb67-496d-bdc1-ad19759ff21a",
+          "targetActivityId": "a7cf62cc-dd16-4279-ad6a-9e84d0d11577",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "76ceeba4-9a83-4caa-8fd0-c993a5311207",
+          "targetActivityId": "be0fdf05-f6d0-4bfb-9544-323be1f64f0d",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "dd410688-af02-47b1-91b6-db687c0eda84",
+          "targetActivityId": "be0fdf05-f6d0-4bfb-9544-323be1f64f0d",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "84db894e-6d48-4cea-b21e-a311c7cdfc6c",
+          "targetActivityId": "f5062a03-74bd-4c76-ab6b-5dd069a75316",
+          "outcome": "True"
+        },
+        {
+          "sourceActivityId": "f5062a03-74bd-4c76-ab6b-5dd069a75316",
+          "targetActivityId": "76ceeba4-9a83-4caa-8fd0-c993a5311207",
+          "outcome": "False"
+        },
+        {
+          "sourceActivityId": "f5062a03-74bd-4c76-ab6b-5dd069a75316",
+          "targetActivityId": "e4cc727a-d0a6-4ff8-817f-76fae4943a61",
+          "outcome": "True"
+        },
+        {
+          "sourceActivityId": "54024c76-ac83-448b-bbf5-99870244a719",
+          "targetActivityId": "355da94b-bb67-496d-bdc1-ad19759ff21a",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "54024c76-ac83-448b-bbf5-99870244a719",
+          "targetActivityId": "355da94b-bb67-496d-bdc1-ad19759ff21a",
+          "outcome": "Not Found"
+        },
+        {
+          "sourceActivityId": "e4cc727a-d0a6-4ff8-817f-76fae4943a61",
+          "targetActivityId": "5569727e-1a8e-4ed8-9d20-fd6287e44745",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "5569727e-1a8e-4ed8-9d20-fd6287e44745",
+          "targetActivityId": "54024c76-ac83-448b-bbf5-99870244a719",
+          "outcome": "Done"
+        },
+        {
+          "sourceActivityId": "e4cc727a-d0a6-4ff8-817f-76fae4943a61",
+          "targetActivityId": "5569727e-1a8e-4ed8-9d20-fd6287e44745",
+          "outcome": "Not Found"
+        },
+        {
+          "sourceActivityId": "5569727e-1a8e-4ed8-9d20-fd6287e44745",
+          "targetActivityId": "54024c76-ac83-448b-bbf5-99870244a719",
+          "outcome": "Error"
+        }
+      ],
+      "id": "e1e43b60cf1741f3980b6290a7c4f799"
+    }
+  ],
+  "schedules": []
+}
