@@ -81,6 +81,17 @@ note's text (Team or Individual) is not logged, as Quick Add Note does.
 | `beyondformz/prefill.js`, `save-button.js` | The prefill's and Save's JavaScript (they hand the answers to the injected script) |
 | `beyondformz/preview.html`, `preview.js` | A stand-in for BeyondFormz's renderer that runs the built export's scripts on sample answers. Not BeyondFormz: check the real form after importing |
 | `flows/build-flows.cjs` | Builds the two flows into a Flowz export (below) |
+| `flows/flow-kit.cjs` | The flow builders' shared pieces: activity shapes, assembly, checks |
+
+## The agreement form
+
+The agreement note and task form is this form with another profile (owner,
+8 December 2026): `prototypes/wip/agreement-page/note-form/` builds it from
+`build-form.cjs`'s `buildForm` and this folder's scripts, and its flows on
+`flows/flow-kit.cjs`. What differs between the two forms is the profile
+(`CASE` in `build-form.cjs`) and `MODULE` at the top of `form-inject.js`.
+A change here reaches both: rebuild both, and check both in the preview
+(`?form=agreement` for the agreement's).
 
 ## Build and import
 

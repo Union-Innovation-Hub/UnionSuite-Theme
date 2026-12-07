@@ -29,7 +29,12 @@
 
    The field scripts hand their answers to window.usCaseNote: the prefill
    (autoexecute) calls prefill(data), Save calls saved(data). Its us-bf-*
-   classes are styled by the theme (zUnionSuite.css, US-BEYOND-FORMS). */
+   classes are styled by the theme (zUnionSuite.css, US-BEYOND-FORMS).
+
+   The same script is the agreement note and task form's (owner,
+   8 December 2026: "keep the same format and form details"). What differs
+   between the two is in MODULE below, which the agreement form's builder
+   (prototypes/wip/agreement-page/note-form/build-form.cjs) replaces. */
 
 (function () {
   'use strict';
@@ -45,9 +50,37 @@
 
   /* ---------- Settings ---------- */
 
-  // The note subtags (Ordinal, TagName, TagStatus, ParentTagOrdinal), as the
-  // Create case form reads its subtypes: blank ParentTagOrdinal, every row.
-  const SUBTAGS_QUERY = '$/_i4u_/Core/Cases/UnionSuite/Form Data/API - Value List - Note Subtags';
+  /* The record the note belongs to. Plain values only: the agreement
+     form's builder writes its own between the two markers.
+     - word, label, icon: how the record is named, and its line at the top;
+     - idParam, numParam: the link's parameters (the record's ID and its
+       Ordinal), which are also the two hidden fields' names;
+     - subtagsQuery: the note subtags (Ordinal, TagName, TagStatus,
+       ParentTagOrdinal), as the Create case form reads its subtypes: blank
+       ParentTagOrdinal, every row;
+     - staffQuery: an IQA of the staff a task can be assigned to (ID,
+       Name), asked with the record's Ordinal under numParam's name. Blank
+       where BeyondFormz fills the list itself (the case form's flow);
+     - accessHints: what each Access level means on this record;
+     - attachments: false leaves the Attachments field out. */
+  /* build:module */
+  const MODULE = {
+    word: 'case',
+    label: 'Case',
+    icon: 'ti-briefcase',
+    idParam: 'CaseID',
+    numParam: 'CaseNum',
+    subtagsQuery: '$/_i4u_/Core/Cases/UnionSuite/Form Data/API - Value List - Note Subtags',
+    staffQuery: '',
+    accessHints: {
+      Open: 'Standard. Anyone who can see this case can read it.',
+      Team: 'Only the case team, managers and system administrators can read it.',
+      Individual: 'Only the staff assigned to this case, managers and system administrators can read it.'
+    },
+    attachments: true
+  };
+  /* /build:module */
+  const SUBTAGS_QUERY = MODULE.subtagsQuery;
   // The attachment tags (Ordinal, TagName). Ordinals up to 11 are the system
   // tags (ID, Cases…), which the upload adds itself.
   const FILE_TAGS_QUERY = '$/_i4u_/Core/Shared/API - Zen Attachment Tags';
@@ -59,9 +92,9 @@
   const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
   const ACCESS = {
-    Open: {icon: 'ti-world', hint: 'Standard. Anyone who can see this case can read it.'},
-    Team: {icon: 'ti-users', hint: 'Only the case team, managers and system administrators can read it.'},
-    Individual: {icon: 'ti-lock', hint: 'Only the staff assigned to this case, managers and system administrators can read it.'}
+    Open: {icon: 'ti-world', hint: MODULE.accessHints.Open},
+    Team: {icon: 'ti-users', hint: MODULE.accessHints.Team},
+    Individual: {icon: 'ti-lock', hint: MODULE.accessHints.Individual}
   };
 
   const SHOW_ANYWAY_AFTER = 8000;
@@ -343,10 +376,11 @@
   const caseText = document.createElement('span');
   caseLine.appendChild(caseText);
 
-  function drawCase(memberName) {
-    const caseId = param('CaseID');
-    caseText.innerHTML = '<i class="ti ti-briefcase" aria-hidden="true"></i> Case <strong>' + escapeHtml(caseId) + '</strong>' +
-      (memberName ? ' · ' + escapeHtml(memberName) : '');
+  // The record and its name: a case's member, an agreement's title.
+  function drawCase(recordName) {
+    const recordId = param(MODULE.idParam);
+    caseText.innerHTML = '<i class="ti ' + MODULE.icon + '" aria-hidden="true"></i> ' + MODULE.label + ' <strong>' + escapeHtml(recordId) + '</strong>' +
+      (recordName ? ' · ' + escapeHtml(recordName) : '');
   }
   drawCase('');
 
@@ -538,6 +572,30 @@
     });
   }
 
+  // The list from the record's own staff IQA. A saved assignee who is no
+  // longer among them keeps their place (shown by ID), so saving something
+  // else never clears the assignee.
+  function fillStaff(rows) {
+    const people = rows
+      .map(row => ({value: String(column(row, 'ID') || ''), label: String(column(row, 'Name') || '')}))
+      .filter(person => person.value);
+    if (wantedStaff && !people.some(person => person.value === wantedStaff) && editing) {
+      people.push({value: wantedStaff, label: wantedStaff});
+    }
+    staff.replaceChildren(...people.map(person => new Option(person.label || person.value, person.value)));
+    chooseStaff();
+  }
+
+  let staffRows = null;
+  if (staff && MODULE.staffQuery) {
+    query(MODULE.staffQuery, {[MODULE.numParam]: param(MODULE.numParam)})
+      .then(rows => {
+        staffRows = rows;
+        fillStaff(rows);
+      })
+      .catch(error => console.warn('Note form: the staff list could not be read (' + error.message + '), so Assign to has nobody to show.'));
+  }
+
   /* ---------- Completed and what was done ---------- */
 
   const actioned = control('Actioned');
@@ -643,6 +701,9 @@
     '<ul class="us-bf-files" data-us-saved-files></ul>' +
     '<ul class="us-bf-files" data-us-files></ul>';
   (accessField.closest('.row') || accessField).before(filesRow);
+  // A record without attachments yet: the field stays out of view, so
+  // nothing is uploaded and Files is sent empty.
+  filesRow.hidden = !MODULE.attachments;
 
   const drop = filesField.querySelector('[data-us-drop]');
   const picker = filesField.querySelector('input[type=file]');
@@ -1081,7 +1142,7 @@
     if (on) {
       saveTimer = setTimeout(() => {
         busy(false);
-        setMessage('No answer from the server. Check the case before trying again.', 'danger');
+        setMessage('No answer from the server. Check the ' + MODULE.word + ' before trying again.', 'danger');
       }, SAVE_TIMEOUT);
     }
   }
@@ -1214,7 +1275,7 @@
      so a restricted note is told by that message's wording. */
   function block(text) {
     const restricted = /restricted/i.test(text);
-    const missing = /deleted|another case/i.test(text);
+    const missing = /deleted|another (case|agreement)/i.test(text);
     button.disabled = true;
     form.setAttribute('data-us-blocked', restricted ? 'restricted' : 'unavailable');
     form.querySelector(':scope > .us-bf-blocked')?.remove();
@@ -1254,16 +1315,17 @@
     });
   }
 
-  /* The prefill's answer: ReqVals (the FormFields rules), CaseNum (when the
-     link gave only CaseID), MemberName, and when editing: Note (the row),
+  /* The prefill's answer: ReqVals (the FormFields rules), the record's
+     Ordinal under its parameter's name (CaseNum, when the link gave only
+     CaseID), MemberName or RecordName, and when editing: Note (the row),
      NoteTags (tag ordinals) and Files ({FileName, Tags}). Error: the note or
-     the case could not be opened. */
+     the record could not be opened. */
   function prefill(answer) {
     const data = parse(answer) || {};
     applyRules(parse(data.ReqVals));
-    drawCase(data.MemberName || '');
-    if (!param('CaseNum') && data.CaseNum) {
-      control('CaseNum').value = String(data.CaseNum);
+    drawCase(data.RecordName || data.MemberName || '');
+    if (!param(MODULE.numParam) && data[MODULE.numParam]) {
+      control(MODULE.numParam).value = String(data[MODULE.numParam]);
     }
 
     const row = parse(data.Note);
@@ -1282,6 +1344,9 @@
       dueTime.value = due && due[2] && due[2] !== '00:00' ? due[2] : '';
       timeShown = dueTime.value !== '';
       wantedStaff = String(row.PrimaryStaffLead || '');
+      if (staffRows) {
+        fillStaff(staffRows);
+      }
       completed.checked = truthy(row.Actioned);
       actioned.value = completed.checked ? '1' : '0';
       actionedNotes.value = row.ActionedNotes || '';
@@ -1304,7 +1369,7 @@
         $(tags).val(wantedTags).trigger('change');
       }
     } else if (editing) {
-      block('This note couldn’t be opened. It may have been deleted, or be on another case.');
+      block('This note couldn’t be opened. It may have been deleted, or be on another ' + MODULE.word + '.');
     }
 
     sync();

@@ -13,8 +13,18 @@
  * and place it opened at as the page is left (so the next page draws at full
  * size) and when the popup closes.
  *
+ * A page that holds a form (a BeyondFormz form or a theme form) and gives no
+ * height is fitted to its content without being asked: a form rarely needs
+ * the 90% of the window a popup opens at. data-us-popup-height="off" leaves
+ * such a page at the height it opened.
+ *
  * The popup is never made larger than it opened, and a maximised popup is
  * left alone. Outside a popup the script does nothing.
+ *
+ * The theme loads this file in every iMIS popup (index.js). It is also
+ * pasted into a page on its own, for a site without the theme or a width
+ * the page wants: prototypes/wip/workplace-reassign/build-embed.cjs builds
+ * that paste from this file.
  *
  * It also removes the spare scroll bars a form can give a popup page (see
  * FIT_CSS below), which a narrow popup makes worse.
@@ -31,6 +41,9 @@
   var WIDTH = 'data-us-popup-width';
   var HEIGHT = 'data-us-popup-height';
   var HOST = 'usPopupSize';
+  /* A form on the page: BeyondFormz's placeholder and its drawn form, and
+     the theme's own forms. */
+  var FORM = '[id^="formrender_"], [data-beyondformid], .rendered-form, [data-us-form]';
   var STYLE_ID = 'us-popup-size-css';
   var SETTLE_MS = 250;
 
@@ -283,6 +296,8 @@
   function apply() {
     var width = parseInt(attribute(WIDTH), 10) || 0;
     var height = attribute(HEIGHT);
+    if (!height && document.querySelector(FORM)) height = 'fit';
+    if (height === 'off') height = '';
     if (!width && !height) return false;
 
     try {
@@ -313,7 +328,7 @@
     return true;
   }
 
-  /* The marker may come after this script on the page. */
+  /* The marker, or the form, may come after this script on the page. */
   if (!apply() && document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', apply);
   }

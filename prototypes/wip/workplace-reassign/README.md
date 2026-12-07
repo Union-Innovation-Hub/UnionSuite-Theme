@@ -196,7 +196,12 @@ template names every one.
 | `WorkplaceAddress` | Workplace's one-line address | No | Item hidden. |
 | `Employer` | The workplace's root (its employer) | No | Item hidden. |
 
-## Popup size (`popup-width.js`)
+## Popup size (`Theme/UnionSuite/Scripts/PopupSize.js`)
+
+The script moved into the theme on 8 December 2026 (release `1.0.64`), which
+loads it in every iMIS popup and fits a page that holds a form to its
+content without being asked. The embed here is still built from it, for a
+page that wants a width or a site without the theme.
 
 A standalone script that lets a page shown in an iMIS popup ask for a smaller
 popup. It needs no theme CSS or script, belongs to no Query Template (owner,

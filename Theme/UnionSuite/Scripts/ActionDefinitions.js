@@ -324,14 +324,24 @@
   // 90% of a large screen stretched their narrow fields (owner, 5 October
   // 2026). A smaller window keeps the 90%.
   const formWidth = {maxWidth: 800};
-  // Notes, tasks, milestones and attachments share the Zidebar Add Note form:
-  // Type picks the form, ID is the signed-in user, Module, ModuleID and
-  // ModuleOrdinal the agreement (owner, 14 and 19 October 2026).
+  // Milestones and attachments share the Zidebar Add Note form: Type picks
+  // the form, ID is the signed-in user, Module, ModuleID and ModuleOrdinal
+  // the agreement (owner, 14 and 19 October 2026). Notes and tasks left it
+  // for the note and task form below.
   const addNoteForm = type => ({context}) => page('/_i4u_/Core/Zidebar/Add-Note-New.aspx', {
     Type: type, ID: context.userId, Module: 'agreement', ModuleID: context.agreementId, ModuleOrdinal: context.agreementNum
   });
+  // A note or a task is added and edited in the agreement note and task
+  // form: the case form (UnionSuite Cases: Note) for an agreement (owner,
+  // 8 December 2026), on the Agreements_CreateNote shortcut. Type=task opens
+  // it on Task; Ordinal opens a saved note or task, which knows which it is.
+  const agreementNoteForm = (values = {}) => ({context}) => page('/Agreements_CreateNote', {
+    AgreementID: context.agreementId, AgreementNum: context.agreementNum,
+    ...(values.type ? {Type: values.type} : {}),
+    ...(values.saved ? {Ordinal: context.ordinal} : {})
+  });
   popup('agreements.add-note', 'Add note', 'plus',
-    addNoteForm('note'),
+    agreementNoteForm(),
     'Add note', refreshList('us-action-agreements-add-note'), formWidth);
   popup('agreements.upload-attachment', 'Upload', 'ti-upload',
     addNoteForm('attachmentonly'),
@@ -360,12 +370,11 @@
 
   // Tasks: the case page's Add task. One line and an optional due date; it
   // stays open for the next one, and the new task lands at the end of the
-  // outstanding ones. More options is the agreement task form once its page
-  // is set (UnionSuiteTaskForms); until then the Add Note form's task type.
-  // The save is CloudToolz /ca/quick-add/task, the cases flow
-  // /cases/quick-add/task for an agreement: it answers {Ordinal}.
-  const addTaskForm = args => window.UnionSuiteTaskForms?.href('agreement', {ModuleID: args.context.agreementId, ModuleOrdinal: args.context.agreementNum}) ||
-    addNoteForm('task')(args);
+  // outstanding ones. More options is the agreement note and task form,
+  // opened on Task (owner, 8 December 2026, as the case's is). The save is
+  // CloudToolz /ca/quick-add/task, the cases flow /cases/quick-add/task for
+  // an agreement: it answers {Ordinal}.
+  const addTaskForm = agreementNoteForm({type: 'task'});
   composer('agreements.add-task', {
     label: 'Add task',
     form: {href: addTaskForm, title: 'Add task'},
@@ -671,17 +680,17 @@
   // milestone and meeting titles are plain text (owner, 6 and 7 October
   // 2026): these popups open forms that change the record. The open-link
   // actions remain for the earlier templates' title links.
-  rowPopup('agreements.view-note', 'Open note', openLink, noteDetails(''), 'Note', formWidth);
+  // A note or a task opens in the agreement note and task form with its
+  // Ordinal (owner, 8 December 2026), as the case's do: they were the note
+  // details page.
+  const savedNoteForm = agreementNoteForm({saved: true});
+  rowPopup('agreements.view-note', 'Open note', openLink, savedNoteForm, 'Edit note', formWidth);
   // The button on a ledger or reading note row (us-notes--ledger,
   // us-notes--reading); it was an eye. Its key stays, so the templates need
   // no change.
-  rowPopup('agreements.preview-note', 'Edit note', editIcon, noteDetails(''), 'Note', formWidth);
-  // Tasks open the agreement task form with the task's Ordinal once its
-  // page is set (UnionSuiteTaskForms); until then the note details page.
-  const taskForm = args => window.UnionSuiteTaskForms?.href('agreement', {
-    ModuleID: args.context.agreementId, ModuleOrdinal: args.context.agreementNum, Ordinal: args.context.ordinal
-  }) || noteDetails('Task')(args);
-  const taskTitle = window.UnionSuiteTaskForms?.pages.agreement ? 'Edit task' : 'Task';
+  rowPopup('agreements.preview-note', 'Edit note', editIcon, savedNoteForm, 'Edit note', formWidth);
+  const taskForm = savedNoteForm;
+  const taskTitle = 'Edit task';
   rowPopup('agreements.view-task', 'Open task', openLink, taskForm, taskTitle, formWidth);
   rowPopup('agreements.edit-task', 'Edit task', editIcon, taskForm, taskTitle, formWidth);
   // The earlier task template's eye button, a pencil now too.

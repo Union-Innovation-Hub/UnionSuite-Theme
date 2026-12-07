@@ -18,6 +18,14 @@
     save: pick('save', ['ok', 'warn', 'fail']),
     scheme: pick('scheme', ['light', 'dark'])
   };
+  // ?form=agreement: the agreement note and task form's export (the same
+  // form on an agreement; prototypes/wip/agreement-page/note-form).
+  const FORMS = {
+    case: {file: 'Case-Note-Form.json', defaults: {CaseID: 'C217'}, prefill: {CaseNum: '214', MemberName: 'Priya Sharma'}},
+    agreement: {file: 'Agreement-Note-Form.json', defaults: {AgreementID: 'A107', AgreementNum: '123'},
+      prefill: {AgreementNum: '123', RecordName: 'Collective Bargaining – Stark Industries'}}
+  };
+  const built = FORMS[pick('form', ['case', 'agreement'])];
   document.documentElement.setAttribute('data-us-color-scheme', state.scheme);
 
   const log = text => {
@@ -51,6 +59,10 @@
       {Ordinal: 12, TagName: 'Letter of demand'}, {Ordinal: 13, TagName: 'Documentation'},
       {Ordinal: 14, TagName: 'Forms'}, {Ordinal: 15, TagName: 'Minutes'}, {Ordinal: 16, TagName: 'Contracts'}
     ],
+    // The agreement form's Assign to list: the agreement's staff contacts.
+    'API - Value List - Agreement Staff': [
+      {ID: '104002', Name: 'James Driscoll'}, {ID: '104118', Name: 'Sam Carter'}, {ID: '104140', Name: 'Chris Tan'}
+    ],
     CloudToolzUrl: [{Description: location.origin + '/preview-cloudtoolz'}]
   };
 
@@ -71,19 +83,20 @@
   };
 
   function answer(flow, body) {
-    if (flow === 'cases/US/note/Prefill') {
+    // The case form's flows, or the agreement form's (ca/US/note…).
+    if (flow.endsWith('/US/note/Prefill')) {
       const saved = SAVED[body.Ordinal];
       // ?Ordinal=9950: a restricted note this user may not read, as the flow answers.
       if (body.Ordinal === '9950') {
-        return {ReqVals: [], CaseNum: '214', MemberName: 'Priya Sharma', Error: "This note is restricted (Individual), and you don't have access to it."};
+        return {ReqVals: [], ...built.prefill, Error: "This note is restricted (Individual), and you don't have access to it."};
       }
       if (body.Ordinal && !saved) {
-        return {ReqVals: [], CaseNum: '214', Error: 'This note couldn’t be opened. It may have been deleted, or be on another case.'};
+        return {ReqVals: [], ...built.prefill, Error: 'This note couldn’t be opened. It may have been deleted, or be on another case.'};
       }
-      return {ReqVals: [], CaseNum: '214', MemberName: 'Priya Sharma', ...(saved || {})};
+      return {ReqVals: [], ...built.prefill, ...(saved || {})};
     }
-    if (flow === 'cases/US/note') {
-      log('cases/US/note body:\n' + JSON.stringify(body, null, 2));
+    if (flow.endsWith('/US/note')) {
+      log(flow + ' body:\n' + JSON.stringify(body, null, 2));
       const what = body.FollowupRequired === '1' ? 'Task' : 'Note';
       if (state.save === 'ok') {
         return {Success: true, Ordinal: body.Ordinal || '9990', 'class-html-Message': '<div class="AsiSuccess AsiSuccessIcon">' + what + ' saved.</div>'};
@@ -202,7 +215,7 @@
         node.id = field.name;
         node.name = field.name;
         node.value = field.type === 'urlParameters'
-          ? (params.has(field.urlParameter) ? params.get(field.urlParameter) : (field.urlParameter === 'CaseID' ? 'C217' : ''))
+          ? (params.has(field.urlParameter) ? params.get(field.urlParameter) : (built.defaults[field.urlParameter] || ''))
           : (field.value || '');
       } else if (field.type === 'button') {
         node = document.createElement('div');
@@ -271,7 +284,7 @@
     }, 600);
   }
 
-  fetch('../../../../dist/Imports/Case-Note-Form.json', {cache: 'no-cache'})
+  fetch('../../../../dist/Imports/' + built.file, {cache: 'no-cache'})
     .then(response => response.json())
     .then(exported => {
       const form = exported.forms[0];
@@ -290,5 +303,5 @@
       autoexecute.forEach(field => run(field, root));
       log('Rendered ' + form.fields.length + ' fields; Ordinal: ' + (params.get('Ordinal') || 'none') + ', save: ' + state.save);
     })
-    .catch(error => log('Could not load dist/Imports/Case-Note-Form.json: build it first. ' + error));
+    .catch(error => log('Could not load dist/Imports/' + built.file + ': build it first. ' + error));
 })();

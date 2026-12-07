@@ -40,7 +40,7 @@
   // stable URLs, so this is what invalidates them. Bump it when a child file
   // changes; changing this loader alone does not need it, because the entry
   // URL refreshes itself. Bumping needlessly re-downloads every child.
-  const RELEASE = '1.0.62';
+  const RELEASE = '1.0.64';
   const LOAD_TIMEOUT_MS = 20000;
 
   /* Load graph.
@@ -204,6 +204,20 @@
       when: () => whenElement('[data-us-form]'),
       critical: false,
       ready: () => typeof window.UnionSuiteForms?.mount === 'function'
+    },
+    {
+      id: 'popup-size',
+      path: 'Scripts/PopupSize.js',
+      // Fits an iMIS popup to the form its page holds, and gives a page the
+      // data-us-popup-width and data-us-popup-height attributes (owner,
+      // 8 December 2026). Only a page inside a RadWindow can use it, and
+      // only one with a form or one of the attributes, so the gate waits
+      // for either, as the forms gate does. No 'after' edge: the file
+      // stands alone (it is also pasted into pages without the theme).
+      when: () => inRadWindow() &&
+        whenElement('[id^="formrender_"], [data-beyondformid], .rendered-form, [data-us-form], [data-us-popup-width], [data-us-popup-height]'),
+      critical: false,
+      ready: null // Registers nothing in this page: it works on the popup's owner.
     }
   ];
 
@@ -223,6 +237,16 @@
   // status().
   const OPTIONAL_SITE_SCRIPTS = ['/App_Themes/UHUBTemplate/js/uhub-smart-styles.js'];
   const SITE_SCRIPT_BUCKET_MS = 1200000;
+
+  // True in a page shown in an iMIS popup (a Telerik RadWindow). A frame from
+  // another origin throws on the read: not a popup this page may reach.
+  function inRadWindow() {
+    try {
+      return Boolean(window.frameElement?.radWindow);
+    } catch (error) {
+      return false;
+    }
+  }
 
   // Resolves true as soon as a matching element is in the document, or false
   // once the page has parsed without one.
