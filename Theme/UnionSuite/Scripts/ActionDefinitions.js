@@ -340,7 +340,9 @@
     ...(values.type ? {Type: values.type} : {}),
     ...(values.saved ? {Ordinal: context.ordinal} : {})
   });
-  popup('agreements.add-note', 'Add note', 'plus',
+  // Add note is a composer once the page has them: defined below, after
+  // the composer helper.
+  const addNotePopup = () => popup('agreements.add-note', 'Add note', 'plus',
     agreementNoteForm(),
     'Add note', refreshList('us-action-agreements-add-note'), formWidth);
   popup('agreements.upload-attachment', 'Upload', 'ti-upload',
@@ -367,6 +369,32 @@
     const response = await cloudToolz(path, {method: 'POST', body: JSON.stringify(body)});
     return response.json().catch(() => ({}));
   }
+
+  // Notes: the case page's Add note (owner, 8 December 2026). The note, and
+  // a follow-up with its date, which makes the note a task too. An
+  // agreement's notes have one category, Agreement, as the full form
+  // saves, so the case composer's Category list is left out. More options
+  // is the agreement note and task form, opened on Note. The save is
+  // CloudToolz /ca/quick-add/note, the cases flow /cases/quick-add/note for
+  // an agreement: it answers {Ordinal}.
+  composer('agreements.add-note', {
+    label: 'Add note',
+    form: {href: agreementNoteForm(), title: 'Add note'},
+    lists: values => values.FollowUp ? ['us-action-agreements-add-note', 'us-action-agreements-add-task'] : ['us-action-agreements-add-note'],
+    arrive: 'top',
+    composer: {
+      kind: 'note', label: 'New note', save: 'Save note',
+      main: {type: 'textarea', name: 'Note', label: 'Note', placeholder: 'Write a note…', required: 'Write the note first.'},
+      fields: [
+        {type: 'checkbox', name: 'FollowUp', label: 'Follow up'},
+        {type: 'date', name: 'FollowUpDate', label: 'Follow-up date', shownBy: 'FollowUp', required: 'Choose a follow-up date.'}
+      ],
+      submit: (values, context) => quickAdd('/ca/quick-add/note', {AgreementID: context.agreementId, AgreementNum: context.agreementNum, Note: values.Note, Category: 'Agreement',
+        FollowUp: Boolean(values.FollowUp), FollowUpDate: values.FollowUp ? values.FollowUpDate : ''}),
+      saved: values => values.FollowUp ? 'Note saved, with a follow-up task.' : 'Note saved.',
+      failed: 'The note could not be saved. Try again.'
+    }
+  }) || addNotePopup();
 
   // Tasks: the case page's Add task. One line and an optional due date; it
   // stays open for the next one, and the new task lands at the end of the

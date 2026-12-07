@@ -18,6 +18,16 @@
      in iMIS). The log names the agreement and logs the task's Title; the
      cases flow lists ActionedNotes, which it never sets, and leaves Title out.
 
+   /cases/quick-add/note → CA: Quick Add Note (/ca/quick-add/note)
+     dist/Imports/Agreement-Quick-Add-Note-Flow.json
+     Body {AgreementID, AgreementNum, Note, Category, FollowUp, FollowUpDate};
+     answers {"Ordinal": n}. From the owner's copy of Cases: Quick Add Note
+     (export of 7 December 2026, 23:40). The note is the agreement's:
+     AgreementOrdinal in Zen_CloudFiles_Notes, iMIS and CloudToolz, where
+     the cases flow writes CaseOrdinal (and CaseID in iMIS). A follow-up
+     note is a task (TaskStatus New), as the case's is. A note with no
+     follow-up date stores no Deadline; the cases flow stores a blank one.
+
    /cases/quick-add/meeting → CA: Quick Add Meeting (/ca/quick-add/meeting)
      dist/Imports/Agreement-Quick-Add-Meeting-Flow.json
      Body {AgreementID, AgreementNum, Title, Date, Time, DateTime, Location};
@@ -543,6 +553,80 @@ var logChanges = {
 }
 setVariable('logChanges', logChanges);`);
 
+// The cases flow's insert, for an agreement.
+const NOTE_INSERT_SQL = crlf(`INSERT INTO [Zidebar].[Zen_CloudFiles_Notes] (
+	Ordinal,
+	AgreementOrdinal,
+
+	Note,
+	Category,
+	Access,
+	CrmID,
+	FollowUpRequired,
+	Deadline,
+	TaskStatus,
+
+	FirstCreatedBy,
+	FirstCreatedOn,
+	LastUpdatedBy,
+	LastUpdatedOn
+) VALUES (
+	@imisOrdinal,
+	CAST(@AgreementOrdinal AS int),
+
+	@Note,
+	@Category,
+	'Open',
+	(SELECT ID FROM ZenCRM.Individuals WHERE imisID = @LoggedInUser),
+	@FollowUpRequired,
+	CASE WHEN @Deadline = '' THEN NULL ELSE @Deadline END,
+	@TaskStatus,
+
+	@LoggedInUser,
+	@LocalTimestamp,
+	@LoggedInUser,
+	@LocalTimestamp
+
+)`);
+
+const NOTE_LOG_SCRIPT = crlf(`// UPDATE LOG CONTEXT HERE
+var endpoint = activities.EndpointData.Output();
+var body = endpoint.Body;
+
+var logContext = {
+    "Note": "Agreement " + body.AgreementID + ": Quick Add Note", // UPDATE HERE
+    "Table": "Zen_CloudFiles_Notes", // UPDATE HERE
+    "UpdateReason": "Add", // UPDATE HERE
+    "workflowDefinitionId": workflowDefinitionId, // DON'T UPDATE, VARIABLE IS PROVIDED BY CLOUDTOOLZ
+    "sourceOrdinal": activities.iMIS_Insert.ImisOrdinal() // the new note's ordinal
+}
+// UPDATE FIELDS YOU WANT TO COMPARE HERE - names must match the keys in logBody below
+var fieldsToCompare = ["Note", "Category", "FollowupRequired", "Deadline", "TaskStatus"];
+
+// The values as written to Zen_CloudFiles_Notes, under its column names. A plain
+// note logs no follow-up fields (blank values are not shown). No OldValue: an Add.
+// Quick-add notes are always Open; a restricted note's text must not be logged.
+var logBody = {
+    "Note": String(body.Note ?? ""),
+    "Category": String(body.Category ?? ""),
+    "FollowupRequired": String(body.FollowUp).toLowerCase() === "true" ? "true" : "",
+    "Deadline": String(body.FollowUp).toLowerCase() === "true" ? String(body.FollowUpDate ?? "") : "",
+    "TaskStatus": String(getVariable("taskStatus") ?? "")
+}
+// An Add logs only the values given: the logging flow writes a row for every
+// field listed, blank or not.
+fieldsToCompare = fieldsToCompare.filter(field => logBody[field] !== "");
+
+// compile all variables into one object
+var logChanges = {
+    "logContext": logContext, // DON'T CHANGE
+    "fieldsToCompare": fieldsToCompare, // DON'T CHANGE
+    "body": logBody,
+    "profileID": String(body.AgreementID), // the agreement the change belongs to
+    "updatedByID": endpoint.Headers.loggedinpartyid
+}
+setVariable('logChanges', logChanges);`);
+
 // A grid row whose value is a JavaScript expression, or literal text.
 const js = (name, expression) => ({Name: {syntax: 'Literal', expressions: {Literal: name, JavaScript: ''}}, Value: {syntax: 'JavaScript', expressions: {Literal: '', JavaScript: expression}}});
 const literal = (name, value) => ({Name: {syntax: 'Literal', expressions: {Literal: name, JavaScript: ''}}, Value: {syntax: 'Literal', expressions: {Literal: value, JavaScript: ''}}});
@@ -749,6 +833,42 @@ String(activities.SQL_Validation.ResultSet()[0].Message || 'Agreement not valid'
         js('@LoggedInUser', USER)
       ]);
       property(named('CreateLogContext'), 'Script').expressions.Literal = TASK_LOG_SCRIPT;
+    }
+  },
+  '/cases/quick-add/note': {
+    source: 'Cases: Quick Add Note', name: 'CA: Quick Add Note', endpoint: '/ca/quick-add/note', file: 'Agreement-Quick-Add-Note-Flow.json',
+    build() {
+      // The check that also answers the entity's local time, as the note
+      // flow's does.
+      validation(MEETING_VALIDATION_SQL);
+      setGrid(property(named('iMIS_Insert'), 'DataMapping'), [
+        js('AgreementOrdinal', BODY + 'AgreementNum'),
+        js('Note', BODY + 'Note'),
+        js('Category', BODY + 'Category'),
+        literal('Access', 'Open'),
+        js('imisID', USER),
+        js('FollowupRequired', BODY + 'FollowUp'),
+        js('Deadline', BODY + 'FollowUpDate'),
+        js('TaskStatus', 'taskStatus'),
+        js('FirstCreatedBy', USER),
+        js('FirstCreatedOn', TIMESTAMP),
+        js('LastUpdatedBy', USER),
+        js('LastUpdatedOn', TIMESTAMP)
+      ]);
+      const insert = named('SQL_Insert');
+      property(insert, 'Script').expressions.Literal = NOTE_INSERT_SQL;
+      setGrid(property(insert, 'Parameters'), [
+        js('@imisOrdinal', 'activities.iMIS_Insert.ImisOrdinal()'),
+        js('@AgreementOrdinal', BODY + 'AgreementNum'),
+        js('@Note', BODY + 'Note'),
+        js('@Category', BODY + 'Category'),
+        js('@FollowUpRequired', BODY + 'FollowUp'),
+        js('@Deadline', BODY + 'FollowUpDate'),
+        js('@TaskStatus', 'taskStatus'),
+        js('@LoggedInUser', USER),
+        js('@LocalTimestamp', TIMESTAMP)
+      ]);
+      property(named('CreateLogContext'), 'Script').expressions.Literal = NOTE_LOG_SCRIPT;
     }
   },
   '/cases/quick-add/meeting': {

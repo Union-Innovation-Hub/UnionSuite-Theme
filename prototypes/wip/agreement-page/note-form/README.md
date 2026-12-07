@@ -93,7 +93,7 @@ these open the form on the `Agreements_CreateNote` shortcut.
 
 | Action | Opens |
 |---|---|
-| `agreements.add-note` (Add note) | The form on Note |
+| `agreements.add-note` (Add note) | The form on Note. From release `1.0.65` the Notes heading's Add is a quick add composer (`/ca/quick-add/note`, built by `../flows/build-flows.cjs`); the form is its More options and the banner's `agreements.add-note-form` |
 | `agreements.add-task-form` (the Tasks composer's More options, and the banner's Add task) | The form on Task (`Type=task`) |
 | `agreements.view-note`, `agreements.preview-note` (a note's pencil) | The note (`Ordinal`) |
 | `agreements.view-task`, `agreements.edit-task`, `agreements.preview-task` (a task's pencil) | The task (`Ordinal`) |

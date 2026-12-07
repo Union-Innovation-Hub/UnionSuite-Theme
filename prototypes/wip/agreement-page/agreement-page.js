@@ -294,6 +294,22 @@
     return ordinal;
   }
 
+  // A note added in the panel (the Add note composer), as /ca/quick-add/note
+  // would save it: the Notes IQA's newest row, and a task when it has a
+  // follow-up.
+  let addedNotes = 0;
+  function addNote(body) {
+    const ordinal = String(700 + addedNotes++);
+    rows.notes.unshift({Ordinal: ordinal, CreatedOn: '2/10/2026', CreatedTime: '10:' + String(10 + addedNotes).padStart(2, '0') + ' am', CreatedBy: "Mary O'Conner",
+      Priority: '', AccessClass: '', Note: body.Note || '', Category: body.Category || 'Agreement'});
+    if (String(body.FollowUp) === 'true') {
+      const due = body.FollowUpDate ? body.FollowUpDate.split('-').reverse().map(part => String(Number(part))).join('/') : '';
+      rows.tasks.push({Ordinal: ordinal, Note: body.Note || '', TAskCheckCSS: '', TaskStatusCSS: 'outstanding', Deadline: due,
+        OverdueText: '', AssignedTo: "Mary O'Conner", PriorityBadge: '', TaskNote: '', TaskTags: ''});
+    }
+    return ordinal;
+  }
+
   // A meeting added in the panel, as /ca/quick-add/meeting would save it.
   let addedMeetings = 0;
   function addMeeting(body) {
@@ -409,6 +425,7 @@
         return reply({FileName: 'sample.txt', Base64string: btoa('Sample file from the offline agreement prototype.')}, 200, 500);
       }
       if (target.pathname === '/ca/quick-add/meeting') return reply({Ordinal: addMeeting(JSON.parse(init.body || '{}'))}, 200, 500);
+      if (target.pathname === '/ca/quick-add/note') return reply({Ordinal: addNote(JSON.parse(init.body || '{}'))}, 200, 500);
       if (target.pathname === '/ca/quick-add/task') return reply({Ordinal: addTask(JSON.parse(init.body || '{}'))}, 200, 500);
       toast('Saved through CloudToolz ' + target.pathname + ' (offline sample).');
       return reply({}, 200, 700);
