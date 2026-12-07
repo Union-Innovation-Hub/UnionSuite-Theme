@@ -158,9 +158,12 @@ parent's name when both do not fit on one line, and fills the card below
 screen (`us-reassign us-reassign--selected`), for the second step of the
 Add New Job popup, after a workplace is chosen: the instructions, the member
 the job is for, and the selected workplace. It replaces the plain "Adding
-new job entry for … Currently selected Workplace …" box above the form. It
+new job entry for … Currently selected Workplace …" box above the form. Its
 embed carries the CSS and template only, no script.
 Preview: add `?view=job` to the preview URL.
+
+- **The popup narrows for this step**, but not from this embed: the page
+  carries `Popup-Width-Embed.html` separately. See *Popup width* below.
 
 - **Change** in the workplace card's top corner is a plain link back to the
   popup's first step: `Select-Workplace.aspx?ID=<ContactID>&TemplateType=E&IsPopup=true`,
@@ -192,6 +195,47 @@ template names every one.
 | `WorkplaceStatus` | Workplace's status description | No | Item hidden. |
 | `WorkplaceAddress` | Workplace's one-line address | No | Item hidden. |
 | `Employer` | The workplace's root (its employer) | No | Item hidden. |
+
+## Popup width (`popup-width.js`)
+
+A standalone script that lets a page shown in an iMIS popup ask for a
+narrower popup. It needs no theme CSS or script, belongs to no Query Template
+(owner, 7 December 2026: "I want it to be standalone"), and is safe to
+include more than once.
+
+- **Paste-in file:** `Popup-Width-Embed.html`, built by `build-embed.cjs`:
+  the script in a `<script>` tag whose first line sets the width (600). Paste
+  the whole file into the page's HTML (a Content Html iPart on the AddJob
+  page). For a place that takes script only, such as the BeyondFormz form's
+  JavaScript, paste what is between the `<script>` tags. To change the
+  width, change `POPUP_WIDTH` in `build-embed.cjs` and rebuild.
+- **Ask for a width:** the script reads `data-us-popup-width` from any
+  element of the page; the paste-in file sets it on `<html>` itself. The
+  number is the popup's whole width in pixels, title bar edges included.
+- **What happens:** as the page loads, the popup narrows to that width and
+  re-centres, keeping its height. As the page is left, the popup goes back to
+  the size it opened at, so the next page (the workplace picker, after
+  **Change**) draws at full width. Closing the popup puts the size back too.
+- **Limits:** the popup is never made wider than it opened, and a maximised
+  popup is left alone. Outside a popup the script does nothing. The popup
+  still opens the page wide and narrows when the page arrives; it cannot be
+  sized before then.
+- **Spare scroll bars:** the script also adds three rules to the page, which
+  apply to any form in the popup, not only a narrowed one:
+  - the popup's content panel is positioned, so a Select2 dropdown's hidden
+    `<select>` stays inside it. Unpositioned, those selects made the page
+    itself scroll: a second vertical bar that scrolled nothing;
+  - the form's row gutter is 30px, not 40px. The rows reached 20px past the
+    form each side inside a panel padded by 15px: a horizontal bar for 5px;
+  - a Select2 dropdown is 100% wide, not the pixel width it measured when it
+    was drawn, which a narrowed popup left running off the side.
+
+It works by adding a small helper to the page that owns the popup
+(`window.usPopupWidth`), because the popup's own page is gone by the time the
+size has to be put back. Checked on dev, 7 December 2026, by running the
+script in the live Add New Job popup: 600px wide, one scroll bar, with and
+without the theme's stylesheets; full size again after **Change** and after
+closing.
 
 ## Open decisions
 
