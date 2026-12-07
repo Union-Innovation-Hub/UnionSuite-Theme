@@ -163,7 +163,7 @@ embed carries the CSS and template only, no script.
 Preview: add `?view=job` to the preview URL.
 
 - **The popup narrows for this step**, but not from this embed: the page
-  carries `Popup-Width-Embed.html` separately. See *Popup width* below.
+  carries `Popup-Width-Embed.html` separately. See *Popup size* below.
 
 - **Change** in the workplace card's top corner is a plain link back to the
   popup's first step: `Select-Workplace.aspx?ID=<ContactID>&TemplateType=E&IsPopup=true`,
@@ -196,32 +196,65 @@ template names every one.
 | `WorkplaceAddress` | Workplace's one-line address | No | Item hidden. |
 | `Employer` | The workplace's root (its employer) | No | Item hidden. |
 
-## Popup width (`popup-width.js`)
+## Popup size (`popup-width.js`)
 
-A standalone script that lets a page shown in an iMIS popup ask for a
-narrower popup. It needs no theme CSS or script, belongs to no Query Template
-(owner, 7 December 2026: "I want it to be standalone"), and is safe to
-include more than once.
+A standalone script that lets a page shown in an iMIS popup ask for a smaller
+popup. It needs no theme CSS or script, belongs to no Query Template (owner,
+7 December 2026: "I want it to be standalone"), and is safe to include more
+than once.
 
 - **Paste-in file:** `Popup-Width-Embed.html`, built by `build-embed.cjs`:
-  the script in a `<script>` tag whose first line sets the width (600). Paste
-  the whole file into the page's HTML (a Content Html iPart on the AddJob
-  page). For a place that takes script only, such as the BeyondFormz form's
-  JavaScript, paste what is between the `<script>` tags. To change the
-  width, change `POPUP_WIDTH` in `build-embed.cjs` and rebuild.
-- **Ask for a width:** the script reads `data-us-popup-width` from any
-  element of the page; the paste-in file sets it on `<html>` itself. The
-  number is the popup's whole width in pixels, title bar edges included.
-- **What happens:** as the page loads, the popup narrows to that width and
-  re-centres, keeping its height. As the page is left, the popup goes back to
-  the size it opened at, so the next page (the workplace picker, after
-  **Change**) draws at full width. Closing the popup puts the size back too.
-- **Limits:** the popup is never made wider than it opened, and a maximised
+  the script in a `<script>` tag whose first two lines set what it asks for
+  (1020 wide, height "fit"). Paste the whole file into the page's HTML (a
+  Content Html iPart on the AddJob page). For a place that takes script only,
+  such as the BeyondFormz form's JavaScript, paste what is between the
+  `<script>` tags. To change the size, change `POPUP_WIDTH` and
+  `POPUP_HEIGHT` in `build-embed.cjs` and rebuild.
+- **Why 1020:** the job form's fields are `col-md-6`, which on this site go
+  two across from a 992px page (`col-sm-6` from 768px); the popup's edges
+  take 18px. So 1020 is the narrowest popup that keeps the form in two
+  columns, as the case form popups are. The popup opens at 90% of the
+  window, which on a big screen is far more than the form needs; on a
+  window under about 1135px it already opens narrower and is left alone.
+- **Ask for a size:** the script reads two attributes from any element of
+  the page; the paste-in file sets them on `<html>` itself. Either may be
+  left out.
+  - `data-us-popup-width`: the popup's whole width in pixels, title bar
+    edges included.
+  - `data-us-popup-height`: `fit`, or the popup's whole height in pixels.
+- **What happens:** the popup eases to the size over 200ms (at once for
+  someone who has asked for reduced motion), keeping its top edge and its
+  centre line where they were. As the page is left, the popup goes back to
+  the size and place it opened at, at once, so the next page (the workplace
+  picker, after **Change**) draws at full size. Closing the popup puts the
+  size back too, but does not move it: `moveTo` on a closed popup puts it
+  back on screen, where it stayed after the X or Submit (owner, 7 December
+  2026). iMIS places the popup again when it next opens.
+- **Height "fit":** as tall as the page's content needs, so the popup has no
+  scroll bar and no empty space under the form. It waits for the page to
+  load and its content to stop changing size for a quarter of a second (the
+  form draws itself after the page loads), then follows the content: a form
+  that grows is not cut off, and one that shrinks takes the popup with it.
+  Whatever the form leaves under its last button (an empty spacer field,
+  its own margins) counts as content.
+- **Limits:** the popup is never made larger than it opened, and a maximised
   popup is left alone. Outside a popup the script does nothing. The popup
-  still opens the page wide and narrows when the page arrives; it cannot be
-  sized before then.
+  still opens the page at full size and shrinks when the page arrives; it
+  cannot be sized before then. A popup the user has dragged is resized
+  where they left it.
+- **Small screens:** nothing is decided by screen width. A popup that opens
+  narrower than the width asked for keeps its width, and one shorter than
+  its content keeps its height and scrolls, so on a tablet or phone only the
+  scroll-bar rules below take effect. With a 90% popup, 1020px starts to
+  apply from a window about 1135px wide.
+- **Browsers:** plain ES5 with no library. Easing needs
+  `requestAnimationFrame`; following the content needs `ResizeObserver`
+  (Chrome and Edge 64, Firefox 69, Safari 13.1), without which the popup is
+  fitted once on load. With "reduce motion" set, the popup changes size at
+  once. It reaches the owning page through the popup's frame, so both pages
+  must be on the same site, as they are in iMIS.
 - **Spare scroll bars:** the script also adds three rules to the page, which
-  apply to any form in the popup, not only a narrowed one:
+  apply to any form in the popup, not only a resized one:
   - the popup's content panel is positioned, so a Select2 dropdown's hidden
     `<select>` stays inside it. Unpositioned, those selects made the page
     itself scroll: a second vertical bar that scrolled nothing;
@@ -231,11 +264,21 @@ include more than once.
     was drawn, which a narrowed popup left running off the side.
 
 It works by adding a small helper to the page that owns the popup
-(`window.usPopupWidth`), because the popup's own page is gone by the time the
-size has to be put back. Checked on dev, 7 December 2026, by running the
-script in the live Add New Job popup: 600px wide, one scroll bar, with and
-without the theme's stylesheets; full size again after **Change** and after
-closing.
+(`window.usPopupSize`), because the popup's own page is gone by the time the
+size has to be put back.
+
+Checked on dev, 7 December 2026, by running the script in the live Add New
+Job popup (not from the pasted file): eased to 1020px with the form in two
+columns; height fitted, with no scroll bar, and followed the form when a
+field was hidden and shown again; back to the opening size and place after
+**Change**. An earlier version was also checked with the theme's stylesheets
+switched off. The pasted file was then checked on the page itself: eased to
+1020px, back to full size after **Change**, and closed cleanly with the X
+(Submit was not pressed; it closes the popup the same way). At tablet
+(768 by 1024) and phone (375 by 812) sizes, emulated in Chromium, the popup
+kept the size it opened at on the form step (675 and 335 wide), with one
+vertical scroll bar, no horizontal one, and a clean close. Not checked in
+Safari, Firefox or on a real touch device.
 
 ## Open decisions
 
