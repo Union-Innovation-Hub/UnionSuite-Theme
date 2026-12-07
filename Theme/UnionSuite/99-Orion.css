@@ -2086,6 +2086,14 @@ fieldset.ShowFieldset legend,
   --bs-gutter-x: 0px;
 }
 
+/* The native rule (10-UltraWaveResponsive.css) pulls the popup's content up
+   5px and pads it back 5px, so the first card touched the popup's title
+   bar. The extra 12px is the gap between the two. The selector repeats the
+   native one to win on order. */
+#MainPanel .EmptyMasterContentPanel:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  padding-top: 17px;
+}
+
 /* US-PAGE-LAYOUT-GUTTERS:END */
 
 /* Increase vertical spacing between cards/iPart zones */
