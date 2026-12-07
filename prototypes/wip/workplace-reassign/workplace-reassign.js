@@ -3,8 +3,12 @@
 
    Confirm sends the workplace (the button's data-workplace-id) and the new
    employer (data-to-id) to the AllocateToParent Elsa flow in CloudToolz, as
-   the PartyId and ParentPartyId headers, and shows the flow's AsiSuccess or
+   PartyId and ParentPartyId in the JSON body, and shows the flow's AsiSuccess or
    AsiError reply in the screen's result area. Cancel closes the iMIS popup.
+
+   On the selected company screen
+   (templates/Workplace-Selected-Query-Template.html), Remove current parent
+   asks first, then sends PartyId to the Remove flow.
 
    Both IDs come from the IQA row, so nothing is read from the page URL.
    Clicks are delegated from the document, so it works whenever the Query
@@ -23,6 +27,7 @@
 
   const CLOUDTOOLZ_QUERY = '$/ZENTSO/Security/CloudToolzUrl';
   const ENDPOINT = 'api/UnionTemplate/AllocateToParent/Allocate';
+  const REMOVE_ENDPOINT = 'api/UnionTemplate/AllocateToParent/Remove';
   const LOG_PREFIX = '[Reassign]';
 
   const log = (...args) => console.log(LOG_PREFIX, ...args);
@@ -139,7 +144,7 @@
   }
 
   // 3. POST to the CloudToolz flow.
-  async function postToCloudToolz(endpointPath, extraHeaders) {
+  async function postToCloudToolz(endpointPath, payload) {
     const token = getToken();
     if (!token) throw new Error('No RequestVerificationToken: not on an authenticated iMIS page');
 
@@ -148,7 +153,8 @@
     await registerZenToken(token, ctx);
 
     const url = base + '/' + endpointPath.replace(/^\/+/, '');
-    log('POST', url, extraHeaders);
+    const body = JSON.stringify(payload ?? {});
+    log('POST', url, body);
     return fetch(url, {
       method: 'POST',
       headers: {
@@ -156,10 +162,9 @@
         RequestVerificationToken: token,
         SelectedPartyId: String(ctx.selectedPartyId ?? ''),
         LoggedInPartyId: String(ctx.loggedInPartyId ?? ''),
-        WebsiteKey: typeof window.gWebsiteKey === 'string' ? window.gWebsiteKey : '',
-        ...extraHeaders
+        WebsiteKey: typeof window.gWebsiteKey === 'string' ? window.gWebsiteKey : ''
       },
-      body: '{}'
+      body
     });
   }
 
@@ -321,11 +326,74 @@
     setBusy(screen, confirm, false);
   }
 
+  // Remove current parent asks first: the button gives way to a question
+  // with Keep parent (which takes focus, as the safe answer) and Remove
+  // parent.
+  function askRemove(screen, asking) {
+    const show = (selector, visible) => {
+      const element = screen.querySelector(selector);
+      if (element) element.hidden = !visible;
+      return element;
+    };
+    show('.us-reassign__ask', asking);
+    show('.us-reassign__remove-confirm', asking);
+    const keep = show('.us-reassign__keep', asking);
+    const remove = show('.us-reassign__remove', !asking);
+    (asking ? keep : remove)?.focus();
+  }
+
+  // Selected company screen: clear the company's parent with the Remove
+  // flow, which takes PartyId alone.
+  async function removeParent(confirm) {
+    const screen = confirm.closest('.us-reassign');
+    if (confirm.getAttribute('aria-busy') === 'true') return;
+
+    const workplaceId = confirm.dataset.workplaceId || '';
+    log('Remove parent', { workplaceId });
+
+    if (!filled(workplaceId)) {
+      logError('Missing ID: company', workplaceId || '(empty)');
+      showMessage(screen, 'AsiError AsiErrorIcon', 'The company is missing, so nothing was changed.');
+      return;
+    }
+
+    setBusy(screen, confirm, true);
+    try {
+      const res = await postToCloudToolz(REMOVE_ENDPOINT, { PartyId: workplaceId });
+      const html = await readReply(res);
+      const succeeded = res.ok && !/\bAsiError\b/.test(html);
+
+      if (succeeded) log('Flow replied', res.status, html || '(empty)');
+      else logError('Flow failed: HTTP', res.status, res.statusText, html);
+
+      if (!showResult(screen, html)) {
+        if (succeeded) showMessage(screen, 'AsiSuccess AsiSuccessIcon', 'Parent removed.');
+        else showMessage(screen, 'AsiError AsiErrorIcon', 'The parent could not be removed (HTTP ' + res.status + ').');
+      }
+
+      // Done: the card now says there is no parent, which hides the buttons.
+      if (succeeded) {
+        screen.dataset.fromId = '';
+        return;
+      }
+    } catch (err) {
+      logError('Remove parent failed:', err);
+      showMessage(screen, 'AsiError AsiErrorIcon', 'Could not remove the parent: ' + err.message);
+    }
+    setBusy(screen, confirm, false);
+  }
+
+  const BUTTONS = '.us-reassign__confirm, .us-reassign__cancel, .us-reassign__remove, .us-reassign__keep, .us-reassign__remove-confirm';
+
   document.addEventListener('click', event => {
-    const button = event.target.closest?.('.us-reassign__confirm, .us-reassign__cancel');
+    const button = event.target.closest?.(BUTTONS);
     if (!button) return;
     event.preventDefault();
-    if (button.classList.contains('us-reassign__cancel')) closePopup();
-    else confirmReassign(button);
+    const is = name => button.classList.contains('us-reassign__' + name);
+    if (is('cancel')) closePopup();
+    else if (is('confirm')) confirmReassign(button);
+    else if (is('remove')) askRemove(button.closest('.us-reassign'), true);
+    else if (is('keep')) askRemove(button.closest('.us-reassign'), false);
+    else removeParent(button);
   });
 })();

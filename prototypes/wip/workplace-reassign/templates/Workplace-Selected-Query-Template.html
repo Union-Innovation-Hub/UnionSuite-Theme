@@ -1,0 +1,40 @@
+<div class="us-reassign us-reassign--selected" data-from-id="{#query.ParentID}">
+
+  <div class="AsiInformation AsiInformationIcon us-reassign__help">To change this company's parent, find the new parent in the list below and choose <strong>Select</strong>. You'll see the change and confirm it before anything is saved. To leave this company with no parent, choose <strong>Remove current parent</strong>.</div>
+
+  <div class="us-reassign__record">
+    <div class="us-reassign__record-body">
+      <p class="us-reassign__eyebrow">Selected company</p>
+      <h3 class="us-reassign__record-name">{#query.Name}</h3>
+      <ul class="us-reassign__record-meta">
+        <li>ID: <span class="us-reassign__id us-reassign__value">{#query.Id}</span></li>
+        <li>{#query.RecordType}</li>
+        <li>{#query.Category}</li>
+        <li class="us-reassign__optional" data-value="{#query.LegacyId}">Legacy ID: <span class="us-reassign__id us-reassign__value">{#query.LegacyId}</span></li>
+        <li class="us-reassign__line">{#query.Address}</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="us-reassign__employer us-reassign__employer--from" aria-label="Current parent" role="group">
+    <p class="us-reassign__role">Current parent</p>
+    <div class="us-reassign__details">
+      <div class="us-reassign__parent">
+        <h4 class="us-reassign__name">{#query.ParentName}</h4>
+        <ul class="us-reassign__record-meta">
+          <li>ID: <span class="us-reassign__id us-reassign__value">{#query.ParentID}</span></li>
+        </ul>
+      </div>
+      <div class="us-reassign__actions">
+        <p class="us-reassign__ask" hidden>Remove <strong>{#query.ParentName}</strong> as the parent of <strong>{#query.Name}</strong>?</p>
+        <button type="button" class="TextButton us-outline-button us-reassign__keep" hidden>Keep parent</button>
+        <button type="button" class="TextButton us-outline-button DangerButton us-reassign__remove">Remove current parent</button>
+        <button type="button" class="TextButton us-outline-button DangerButton us-reassign__remove-confirm" data-workplace-id="{#query.Id}" hidden>Remove parent</button>
+      </div>
+    </div>
+    <p class="us-reassign__none">No current parent. Choose one below.</p>
+  </div>
+
+  <div class="us-reassign__result" role="status" aria-live="polite" hidden></div>
+
+</div>

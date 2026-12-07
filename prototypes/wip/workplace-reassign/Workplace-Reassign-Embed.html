@@ -35,9 +35,6 @@
   --rs-strong: var(--text-strong, #1c2024);
   --rs-text: var(--text-base, #545962);
   --rs-muted: var(--text-muted, #545962);
-  /* The record bar uses the focus colour, not --brand-600: dark mode keeps
-     the brand ramp, so a navy brand would vanish on the dark surface. */
-  --rs-brand: var(--border-focus, #006f94);
   --rs-new: var(--info, #006f94);
   --rs-new-bg: var(--info-bg, #e4f0f4);
   --rs-warning: var(--warning, #a35a00);
@@ -92,12 +89,12 @@
   text-transform: uppercase;
 }
 
-/* The record being moved: the page's own record, so it leads, with the
-   brand bar the theme uses to mark "this one". */
+/* The record being moved: the page's own record, so it leads, as a quiet
+   panel. No side bar: in the theme that edge means a message, an alert or
+   the selected item, and this is none of those. */
 .us-reassign__record {
   padding: var(--space-3, 12px) var(--space-4, 16px);
   border: 1px solid var(--rs-border);
-  border-inline-start: 4px solid var(--rs-brand);
   border-radius: var(--rs-radius);
   background: var(--rs-subtle);
 }
@@ -167,9 +164,10 @@
   background: var(--rs-surface);
 }
 
+/* The new employer is marked by its border, label and tag colour. No top
+   edge: in the theme that is the active tab. */
 .us-reassign__employer--to {
   border-color: var(--rs-new);
-  box-shadow: inset 0 3px 0 var(--rs-new);
 }
 
 .us-reassign__role {
@@ -337,13 +335,173 @@
   display: none;
 }
 
+/* Buttons and the question swap with the hidden attribute. Important,
+   because the theme's and Orion's button rules set display. */
+.us-reassign .us-reassign__actions [hidden] {
+  display: none !important;
+}
+
+/* The selected company screen sits above a full-width picker, so it spans
+   the popup as one compact row: the company, then its current parent with
+   Remove beside it: two columns at most, and one when neither would get
+   272px. That is done with auto-fit, not a container query, because this
+   element is the container and a container cannot be styled by its own
+   query. Pixels, not rem: the host page's root font size varies. */
+.us-reassign--selected {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(272px, 50% - 6px)), 1fr));
+  align-items: stretch;
+  gap: var(--space-3, 12px);
+  max-width: none;
+  margin-inline: 0;
+}
+
+.us-reassign--selected .us-reassign__result,
+.us-reassign__help {
+  grid-column: 1 / -1;
+}
+
+/* How to use the screen, as its first row, so it lines up with the cards.
+   It is a native information message (AsiInformation), which the theme and
+   Orion both style; the fallback further down covers pages with neither. */
+.us-reassign .us-reassign__help {
+  margin: 0;
+}
+
+/* The iPart around one result adds space under it (the result's own bottom
+   margin and the panel's bottom padding), which left more room below the
+   cards than above. Level it for this screen only. Important, because the
+   theme's own list and panel rules are more specific than an embed can
+   reasonably match. */
+.QueryTemplateSet > section:has(> .QueryTemplateItem > .us-reassign--selected) {
+  margin-bottom: 0 !important;
+}
+
+.panel:has(> .panel-body-container > .panel-body > .QueryTemplateSet .us-reassign--selected) {
+  padding-bottom: 0 !important;
+}
+
+.us-reassign--selected .us-reassign__details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2, 8px) var(--space-4, 16px);
+}
+
+/* The name keeps its own width: when it and Remove do not fit on one line,
+   Remove drops below it rather than squeezing the name into a column. */
+.us-reassign__parent {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.us-reassign--selected .us-reassign__actions {
+  flex: 0 1 auto;
+  margin-inline-start: auto;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Both cards start the same way: a small label, then the name 8px under
+   it, so the two names sit on one line across the row. */
+.us-reassign--selected .us-reassign__record {
+  padding-bottom: var(--space-4, 16px);
+}
+
+.us-reassign--selected .us-reassign__record-name {
+  margin-top: var(--space-2, 8px);
+}
+
+/* Add job: the member and the workplace are two records side by side, not
+   a record and its parent, so both cards have the same surface. */
+.us-reassign--job .us-reassign__record {
+  background: var(--rs-surface);
+}
+
+/* Change workplace: a small link in the card's top corner, level with its
+   label. It is out of the flow, so the card is no taller for it at any
+   width, and its padding makes a 44px target without moving anything. */
+.us-reassign--job .us-reassign__employer {
+  position: relative;
+}
+
+.us-reassign__change {
+  position: absolute;
+  top: -2px;
+  inset-inline-end: var(--space-1, 4px);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--rs-radius-sm);
+  color: var(--rs-new);
+  font-family: var(--rs-face-ui);
+  font-size: var(--fs-sm, 13px);
+  font-weight: var(--fw-semi, 600);
+  line-height: 20px;
+  text-decoration: none;
+}
+
+.us-reassign .us-reassign__change svg {
+  width: 14px;
+  height: 14px;
+}
+
+.us-reassign__change:hover {
+  text-decoration: underline;
+}
+
+.us-reassign__change:focus-visible {
+  outline: 2px solid var(--border-focus, #006f94);
+  outline-offset: -4px;
+}
+
+/* An item that takes a line of its own under the others (an address). */
+.us-reassign__record-meta .us-reassign__line {
+  flex-basis: 100%;
+}
+
+.us-reassign--selected .us-reassign__none {
+  padding: var(--space-1, 4px) 0;
+  text-align: start;
+}
+
+/* A labelled item is "Label: value": the label muted, as the unlabelled
+   items are, and the value in the text colour, so the label does not read
+   as part of the value ("Employer: Qantas", "ID: 103987"). */
+.us-reassign__value {
+  color: var(--rs-strong);
+}
+
+/* A labelled item with no value. */
+.us-reassign__optional[data-value=""] {
+  display: none;
+}
+
+.us-reassign__ask {
+  flex: 1 1 14rem;
+  align-self: center;
+  margin: 0;
+  color: var(--rs-strong);
+  font-size: var(--fs-sm, 13px);
+}
+
+.us-reassign__ask strong {
+  font-weight: var(--fw-semi, 600);
+}
+
+/* No parent: nothing to remove. */
+.us-reassign--selected[data-from-id=""] .us-reassign__actions {
+  display: none;
+}
+
 .us-reassign__result > :last-child {
   margin-bottom: 0;
 }
 
 /* Reply fallback: no specificity, so the theme's US-MESSAGES styling wins
    when it is loaded. */
-:where(.us-reassign__result) :where(.AsiSuccess, .AsiError, .AsiInformation) {
+:where(.us-reassign__result) :where(.AsiSuccess, .AsiError, .AsiInformation),
+:where(.us-reassign__help) {
   margin: 0;
   padding: var(--space-2, 8px) var(--space-3, 12px);
   border: 1px solid currentColor;
@@ -361,7 +519,8 @@
   color: var(--danger, #d03528);
 }
 
-:where(.us-reassign__result) :where(.AsiInformation) {
+:where(.us-reassign__result) :where(.AsiInformation),
+:where(.us-reassign__help) {
   background: var(--rs-new-bg);
   color: var(--rs-new);
 }
@@ -374,6 +533,22 @@
   .us-reassign__arrow {
     justify-self: center;
     transform: rotate(90deg);
+  }
+}
+
+/* Narrow: Remove (and Keep / Remove when asked) take the card's width. */
+@container us-reassign (max-width: 480px) {
+  .us-reassign--selected .us-reassign__actions {
+    flex: 1 1 100%;
+    margin-inline-start: 0;
+  }
+
+  .us-reassign--selected .us-reassign__actions > .TextButton {
+    flex: 1 1 auto;
+  }
+
+  .us-reassign--selected .us-reassign__actions > .us-reassign__ask {
+    flex: 1 1 100%;
   }
 }
 
@@ -445,6 +620,17 @@
   background-color: var(--rs-new-bg);
 }
 
+/* Remove: the theme's danger-toned outline button (us-outline-button +
+   DangerButton). */
+:where(.us-reassign__actions) :where(.TextButton.us-outline-button.DangerButton) {
+  border-color: var(--danger, #d03528);
+  color: var(--danger, #d03528);
+}
+
+:where(.us-reassign__actions) :where(.TextButton.us-outline-button.DangerButton):hover {
+  background-color: var(--danger-bg, #fbe4e2);
+}
+
 :where(.us-reassign__actions) :where(.TextButton):focus-visible {
   outline: 2px solid var(--border-focus, #006f94);
   outline-offset: 2px;
@@ -504,7 +690,7 @@
       <p class="us-reassign__eyebrow">Reassigning this workplace</p>
       <h3 class="us-reassign__record-name">{#query.CurrentRecord}</h3>
       <ul class="us-reassign__record-meta">
-        <li>ID <span class="us-reassign__id">{#query.CurrentRecord_ID}</span></li>
+        <li>ID: <span class="us-reassign__id us-reassign__value">{#query.CurrentRecord_ID}</span></li>
         <li>{#query.CurrentRecord_Address}</li>
       </ul>
     </div>
@@ -512,7 +698,7 @@
 
   <div class="us-reassign__compare">
 
-    <section class="us-reassign__employer us-reassign__employer--from" aria-label="Current employer">
+    <div class="us-reassign__employer us-reassign__employer--from" aria-label="Current employer" role="group">
       <p class="us-reassign__role">Current employer <span class="us-reassign__tag">From</span></p>
       <div class="us-reassign__details">
         <h4 class="us-reassign__name">{#query.CurrentEmployer}</h4>
@@ -523,13 +709,13 @@
         </dl>
       </div>
       <p class="us-reassign__none">No current employer. This workplace isn't assigned to one.</p>
-    </section>
+    </div>
 
     <span class="us-reassign__arrow" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="M5 12h14M13 18l6-6M13 6l6 6"/></svg>
     </span>
 
-    <section class="us-reassign__employer us-reassign__employer--to" aria-label="New employer">
+    <div class="us-reassign__employer us-reassign__employer--to" aria-label="New employer" role="group">
       <p class="us-reassign__role">New employer <span class="us-reassign__tag">To</span></p>
       <div class="us-reassign__details">
         <h4 class="us-reassign__name">{#query.NewEmployer}</h4>
@@ -539,7 +725,7 @@
           <div class="us-reassign__field--wide"><dt>Address</dt><dd>{#query.NewEmployer_Address}</dd></div>
         </dl>
       </div>
-    </section>
+    </div>
 
   </div>
 
@@ -569,8 +755,12 @@
 
    Confirm sends the workplace (the button's data-workplace-id) and the new
    employer (data-to-id) to the AllocateToParent Elsa flow in CloudToolz, as
-   the PartyId and ParentPartyId headers, and shows the flow's AsiSuccess or
+   PartyId and ParentPartyId in the JSON body, and shows the flow's AsiSuccess or
    AsiError reply in the screen's result area. Cancel closes the iMIS popup.
+
+   On the selected company screen
+   (templates/Workplace-Selected-Query-Template.html), Remove current parent
+   asks first, then sends PartyId to the Remove flow.
 
    Both IDs come from the IQA row, so nothing is read from the page URL.
    Clicks are delegated from the document, so it works whenever the Query
@@ -589,6 +779,7 @@
 
   const CLOUDTOOLZ_QUERY = '$/ZENTSO/Security/CloudToolzUrl';
   const ENDPOINT = 'api/UnionTemplate/AllocateToParent/Allocate';
+  const REMOVE_ENDPOINT = 'api/UnionTemplate/AllocateToParent/Remove';
   const LOG_PREFIX = '[Reassign]';
 
   const log = (...args) => console.log(LOG_PREFIX, ...args);
@@ -705,7 +896,7 @@
   }
 
   // 3. POST to the CloudToolz flow.
-  async function postToCloudToolz(endpointPath, extraHeaders) {
+  async function postToCloudToolz(endpointPath, payload) {
     const token = getToken();
     if (!token) throw new Error('No RequestVerificationToken: not on an authenticated iMIS page');
 
@@ -714,7 +905,8 @@
     await registerZenToken(token, ctx);
 
     const url = base + '/' + endpointPath.replace(/^\/+/, '');
-    log('POST', url, extraHeaders);
+    const body = JSON.stringify(payload ?? {});
+    log('POST', url, body);
     return fetch(url, {
       method: 'POST',
       headers: {
@@ -722,10 +914,9 @@
         RequestVerificationToken: token,
         SelectedPartyId: String(ctx.selectedPartyId ?? ''),
         LoggedInPartyId: String(ctx.loggedInPartyId ?? ''),
-        WebsiteKey: typeof window.gWebsiteKey === 'string' ? window.gWebsiteKey : '',
-        ...extraHeaders
+        WebsiteKey: typeof window.gWebsiteKey === 'string' ? window.gWebsiteKey : ''
       },
-      body: '{}'
+      body
     });
   }
 
@@ -887,12 +1078,75 @@
     setBusy(screen, confirm, false);
   }
 
+  // Remove current parent asks first: the button gives way to a question
+  // with Keep parent (which takes focus, as the safe answer) and Remove
+  // parent.
+  function askRemove(screen, asking) {
+    const show = (selector, visible) => {
+      const element = screen.querySelector(selector);
+      if (element) element.hidden = !visible;
+      return element;
+    };
+    show('.us-reassign__ask', asking);
+    show('.us-reassign__remove-confirm', asking);
+    const keep = show('.us-reassign__keep', asking);
+    const remove = show('.us-reassign__remove', !asking);
+    (asking ? keep : remove)?.focus();
+  }
+
+  // Selected company screen: clear the company's parent with the Remove
+  // flow, which takes PartyId alone.
+  async function removeParent(confirm) {
+    const screen = confirm.closest('.us-reassign');
+    if (confirm.getAttribute('aria-busy') === 'true') return;
+
+    const workplaceId = confirm.dataset.workplaceId || '';
+    log('Remove parent', { workplaceId });
+
+    if (!filled(workplaceId)) {
+      logError('Missing ID: company', workplaceId || '(empty)');
+      showMessage(screen, 'AsiError AsiErrorIcon', 'The company is missing, so nothing was changed.');
+      return;
+    }
+
+    setBusy(screen, confirm, true);
+    try {
+      const res = await postToCloudToolz(REMOVE_ENDPOINT, { PartyId: workplaceId });
+      const html = await readReply(res);
+      const succeeded = res.ok && !/\bAsiError\b/.test(html);
+
+      if (succeeded) log('Flow replied', res.status, html || '(empty)');
+      else logError('Flow failed: HTTP', res.status, res.statusText, html);
+
+      if (!showResult(screen, html)) {
+        if (succeeded) showMessage(screen, 'AsiSuccess AsiSuccessIcon', 'Parent removed.');
+        else showMessage(screen, 'AsiError AsiErrorIcon', 'The parent could not be removed (HTTP ' + res.status + ').');
+      }
+
+      // Done: the card now says there is no parent, which hides the buttons.
+      if (succeeded) {
+        screen.dataset.fromId = '';
+        return;
+      }
+    } catch (err) {
+      logError('Remove parent failed:', err);
+      showMessage(screen, 'AsiError AsiErrorIcon', 'Could not remove the parent: ' + err.message);
+    }
+    setBusy(screen, confirm, false);
+  }
+
+  const BUTTONS = '.us-reassign__confirm, .us-reassign__cancel, .us-reassign__remove, .us-reassign__keep, .us-reassign__remove-confirm';
+
   document.addEventListener('click', event => {
-    const button = event.target.closest?.('.us-reassign__confirm, .us-reassign__cancel');
+    const button = event.target.closest?.(BUTTONS);
     if (!button) return;
     event.preventDefault();
-    if (button.classList.contains('us-reassign__cancel')) closePopup();
-    else confirmReassign(button);
+    const is = name => button.classList.contains('us-reassign__' + name);
+    if (is('cancel')) closePopup();
+    else if (is('confirm')) confirmReassign(button);
+    else if (is('remove')) askRemove(button.closest('.us-reassign'), true);
+    else if (is('keep')) askRemove(button.closest('.us-reassign'), false);
+    else removeParent(button);
   });
 })();
 </script>

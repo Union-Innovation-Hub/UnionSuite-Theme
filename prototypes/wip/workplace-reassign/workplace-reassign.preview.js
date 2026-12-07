@@ -4,7 +4,17 @@
 (function () {
   'use strict';
 
-  const TEMPLATE = 'templates/Workplace-Reassign-Query-Template.html';
+  // ?view=selected shows the selected company screen in place of the
+  // reassign one.
+  // ?view=job shows the add job header (the selected member).
+  const VIEW = new URLSearchParams(location.search).get('view');
+  const SELECTED = VIEW === 'selected';
+  const JOB = VIEW === 'job';
+  const TEMPLATE = JOB
+    ? 'templates/Job-Selected-Query-Template.html'
+    : SELECTED
+      ? 'templates/Workplace-Selected-Query-Template.html'
+      : 'templates/Workplace-Reassign-Query-Template.html';
 
   const workplace = {
     CurrentRecord_ID: '204871',
@@ -35,6 +45,43 @@
     none: row(blank, healthscope, ''),
     same: row(westernSydney, westernSydney, '1')
   };
+
+  // The selected company screen's own row, with and without a parent.
+  const selected = {
+    Id: '204871',
+    LegacyId: 'WM-0417',
+    RecordType: 'Workplace',
+    Category: 'Hospital',
+    Name: 'Westmead Hospital – Emergency Department',
+    Address: 'Hawkesbury Road, Westmead NSW 2145',
+    ParentName: 'Western Sydney Local Health District',
+    ParentID: '100342'
+  };
+  if (SELECTED) {
+    rows.move = selected;
+    rows.none = Object.assign({}, selected, { ParentName: '', ParentID: '', LegacyId: '', Category: '' });
+    rows.same = selected;
+  }
+
+  // The add job header's row, with and without its optional values.
+  const member = {
+    ContactID: '103412',
+    ContactName: 'Priya Raman',
+    ContactType: 'Full Member',
+    ContactCategory: 'Registered Nurse',
+    ContactStatus: 'A - Active',
+    WorkplaceID: '204871',
+    WorkplaceName: 'Westmead Hospital – Emergency Department',
+    WorkplaceType: 'Workplace',
+    WorkplaceStatus: 'A - Active',
+    WorkplaceAddress: 'Hawkesbury Road, Westmead NSW 2145',
+    Employer: 'Western Sydney Local Health District'
+  };
+  if (JOB) {
+    rows.move = member;
+    rows.none = Object.assign({}, member, { WorkplaceAddress: '', Employer: '', ContactCategory: '', ContactStatus: '', WorkplaceType: '', WorkplaceStatus: '' });
+    rows.same = member;
+  }
 
   function row(from, to, same) {
     return Object.assign({}, workplace, {
@@ -143,7 +190,8 @@
       return Promise.resolve(new Response('{}', { status: 201 }));
     }
     if (text.startsWith('https://cloudtoolz.example/')) {
-      console.info('[preview] flow called with', options.headers.PartyId, options.headers.ParentPartyId);
+      const sent = JSON.parse(options.body);
+      console.info('[preview] flow called:', text.split('/').pop(), sent.PartyId, sent.ParentPartyId);
       const reply = replies[flowButton.dataset.previewFlow];
       return new Promise(resolve => setTimeout(() => resolve(new Response(reply.body, { status: reply.status })), 900));
     }

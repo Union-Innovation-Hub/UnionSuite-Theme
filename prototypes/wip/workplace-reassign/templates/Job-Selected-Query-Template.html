@@ -1,0 +1,38 @@
+<div class="us-reassign us-reassign--selected us-reassign--job">
+
+  <div class="AsiInformation AsiInformationIcon us-reassign__help">Enter the job's details below and choose <strong>Submit</strong> to add it. Nothing is saved until then.</div>
+
+  <div class="us-reassign__record">
+    <div class="us-reassign__record-body">
+      <p class="us-reassign__eyebrow">Adding a job for</p>
+      <h3 class="us-reassign__record-name">{#query.ContactName}</h3>
+      <ul class="us-reassign__record-meta">
+        <li>ID: <span class="us-reassign__id us-reassign__value">{#query.ContactID}</span></li>
+        <li>{#query.ContactType}</li>
+        <li>{#query.ContactCategory}</li>
+        <li>{#query.ContactStatus}</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="us-reassign__employer us-reassign__employer--from" aria-label="Selected workplace" role="group">
+    <p class="us-reassign__role">Selected workplace</p>
+    <a class="us-reassign__change" href="Select-Workplace.aspx?ID={#query.ContactID}&amp;TemplateType=E&amp;IsPopup=true" aria-label="Change workplace">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4"/><path d="M13.5 6.5l4 4"/></svg>
+      Change
+    </a>
+    <div class="us-reassign__details">
+      <div class="us-reassign__parent">
+        <h4 class="us-reassign__name">{#query.WorkplaceName}</h4>
+        <ul class="us-reassign__record-meta">
+          <li>ID: <span class="us-reassign__id us-reassign__value">{#query.WorkplaceID}</span></li>
+          <li>{#query.WorkplaceType}</li>
+          <li>{#query.WorkplaceStatus}</li>
+          <li class="us-reassign__optional" data-value="{#query.Employer}">Employer: <span class="us-reassign__value">{#query.Employer}</span></li>
+          <li class="us-reassign__line">{#query.WorkplaceAddress}</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+</div>

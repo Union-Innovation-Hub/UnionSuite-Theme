@@ -27,9 +27,6 @@
   --rs-strong: var(--text-strong, #1c2024);
   --rs-text: var(--text-base, #545962);
   --rs-muted: var(--text-muted, #545962);
-  /* The record bar uses the focus colour, not --brand-600: dark mode keeps
-     the brand ramp, so a navy brand would vanish on the dark surface. */
-  --rs-brand: var(--border-focus, #006f94);
   --rs-new: var(--info, #006f94);
   --rs-new-bg: var(--info-bg, #e4f0f4);
   --rs-warning: var(--warning, #a35a00);
@@ -84,12 +81,12 @@
   text-transform: uppercase;
 }
 
-/* The record being moved: the page's own record, so it leads, with the
-   brand bar the theme uses to mark "this one". */
+/* The record being moved: the page's own record, so it leads, as a quiet
+   panel. No side bar: in the theme that edge means a message, an alert or
+   the selected item, and this is none of those. */
 .us-reassign__record {
   padding: var(--space-3, 12px) var(--space-4, 16px);
   border: 1px solid var(--rs-border);
-  border-inline-start: 4px solid var(--rs-brand);
   border-radius: var(--rs-radius);
   background: var(--rs-subtle);
 }
@@ -159,9 +156,10 @@
   background: var(--rs-surface);
 }
 
+/* The new employer is marked by its border, label and tag colour. No top
+   edge: in the theme that is the active tab. */
 .us-reassign__employer--to {
   border-color: var(--rs-new);
-  box-shadow: inset 0 3px 0 var(--rs-new);
 }
 
 .us-reassign__role {
@@ -329,13 +327,173 @@
   display: none;
 }
 
+/* Buttons and the question swap with the hidden attribute. Important,
+   because the theme's and Orion's button rules set display. */
+.us-reassign .us-reassign__actions [hidden] {
+  display: none !important;
+}
+
+/* The selected company screen sits above a full-width picker, so it spans
+   the popup as one compact row: the company, then its current parent with
+   Remove beside it: two columns at most, and one when neither would get
+   272px. That is done with auto-fit, not a container query, because this
+   element is the container and a container cannot be styled by its own
+   query. Pixels, not rem: the host page's root font size varies. */
+.us-reassign--selected {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(272px, 50% - 6px)), 1fr));
+  align-items: stretch;
+  gap: var(--space-3, 12px);
+  max-width: none;
+  margin-inline: 0;
+}
+
+.us-reassign--selected .us-reassign__result,
+.us-reassign__help {
+  grid-column: 1 / -1;
+}
+
+/* How to use the screen, as its first row, so it lines up with the cards.
+   It is a native information message (AsiInformation), which the theme and
+   Orion both style; the fallback further down covers pages with neither. */
+.us-reassign .us-reassign__help {
+  margin: 0;
+}
+
+/* The iPart around one result adds space under it (the result's own bottom
+   margin and the panel's bottom padding), which left more room below the
+   cards than above. Level it for this screen only. Important, because the
+   theme's own list and panel rules are more specific than an embed can
+   reasonably match. */
+.QueryTemplateSet > section:has(> .QueryTemplateItem > .us-reassign--selected) {
+  margin-bottom: 0 !important;
+}
+
+.panel:has(> .panel-body-container > .panel-body > .QueryTemplateSet .us-reassign--selected) {
+  padding-bottom: 0 !important;
+}
+
+.us-reassign--selected .us-reassign__details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2, 8px) var(--space-4, 16px);
+}
+
+/* The name keeps its own width: when it and Remove do not fit on one line,
+   Remove drops below it rather than squeezing the name into a column. */
+.us-reassign__parent {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.us-reassign--selected .us-reassign__actions {
+  flex: 0 1 auto;
+  margin-inline-start: auto;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Both cards start the same way: a small label, then the name 8px under
+   it, so the two names sit on one line across the row. */
+.us-reassign--selected .us-reassign__record {
+  padding-bottom: var(--space-4, 16px);
+}
+
+.us-reassign--selected .us-reassign__record-name {
+  margin-top: var(--space-2, 8px);
+}
+
+/* Add job: the member and the workplace are two records side by side, not
+   a record and its parent, so both cards have the same surface. */
+.us-reassign--job .us-reassign__record {
+  background: var(--rs-surface);
+}
+
+/* Change workplace: a small link in the card's top corner, level with its
+   label. It is out of the flow, so the card is no taller for it at any
+   width, and its padding makes a 44px target without moving anything. */
+.us-reassign--job .us-reassign__employer {
+  position: relative;
+}
+
+.us-reassign__change {
+  position: absolute;
+  top: -2px;
+  inset-inline-end: var(--space-1, 4px);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--rs-radius-sm);
+  color: var(--rs-new);
+  font-family: var(--rs-face-ui);
+  font-size: var(--fs-sm, 13px);
+  font-weight: var(--fw-semi, 600);
+  line-height: 20px;
+  text-decoration: none;
+}
+
+.us-reassign .us-reassign__change svg {
+  width: 14px;
+  height: 14px;
+}
+
+.us-reassign__change:hover {
+  text-decoration: underline;
+}
+
+.us-reassign__change:focus-visible {
+  outline: 2px solid var(--border-focus, #006f94);
+  outline-offset: -4px;
+}
+
+/* An item that takes a line of its own under the others (an address). */
+.us-reassign__record-meta .us-reassign__line {
+  flex-basis: 100%;
+}
+
+.us-reassign--selected .us-reassign__none {
+  padding: var(--space-1, 4px) 0;
+  text-align: start;
+}
+
+/* A labelled item is "Label: value": the label muted, as the unlabelled
+   items are, and the value in the text colour, so the label does not read
+   as part of the value ("Employer: Qantas", "ID: 103987"). */
+.us-reassign__value {
+  color: var(--rs-strong);
+}
+
+/* A labelled item with no value. */
+.us-reassign__optional[data-value=""] {
+  display: none;
+}
+
+.us-reassign__ask {
+  flex: 1 1 14rem;
+  align-self: center;
+  margin: 0;
+  color: var(--rs-strong);
+  font-size: var(--fs-sm, 13px);
+}
+
+.us-reassign__ask strong {
+  font-weight: var(--fw-semi, 600);
+}
+
+/* No parent: nothing to remove. */
+.us-reassign--selected[data-from-id=""] .us-reassign__actions {
+  display: none;
+}
+
 .us-reassign__result > :last-child {
   margin-bottom: 0;
 }
 
 /* Reply fallback: no specificity, so the theme's US-MESSAGES styling wins
    when it is loaded. */
-:where(.us-reassign__result) :where(.AsiSuccess, .AsiError, .AsiInformation) {
+:where(.us-reassign__result) :where(.AsiSuccess, .AsiError, .AsiInformation),
+:where(.us-reassign__help) {
   margin: 0;
   padding: var(--space-2, 8px) var(--space-3, 12px);
   border: 1px solid currentColor;
@@ -353,7 +511,8 @@
   color: var(--danger, #d03528);
 }
 
-:where(.us-reassign__result) :where(.AsiInformation) {
+:where(.us-reassign__result) :where(.AsiInformation),
+:where(.us-reassign__help) {
   background: var(--rs-new-bg);
   color: var(--rs-new);
 }
@@ -366,6 +525,22 @@
   .us-reassign__arrow {
     justify-self: center;
     transform: rotate(90deg);
+  }
+}
+
+/* Narrow: Remove (and Keep / Remove when asked) take the card's width. */
+@container us-reassign (max-width: 480px) {
+  .us-reassign--selected .us-reassign__actions {
+    flex: 1 1 100%;
+    margin-inline-start: 0;
+  }
+
+  .us-reassign--selected .us-reassign__actions > .TextButton {
+    flex: 1 1 auto;
+  }
+
+  .us-reassign--selected .us-reassign__actions > .us-reassign__ask {
+    flex: 1 1 100%;
   }
 }
 
@@ -435,6 +610,17 @@
 
 :where(.us-reassign__actions) :where(.TextButton.us-outline-button):hover {
   background-color: var(--rs-new-bg);
+}
+
+/* Remove: the theme's danger-toned outline button (us-outline-button +
+   DangerButton). */
+:where(.us-reassign__actions) :where(.TextButton.us-outline-button.DangerButton) {
+  border-color: var(--danger, #d03528);
+  color: var(--danger, #d03528);
+}
+
+:where(.us-reassign__actions) :where(.TextButton.us-outline-button.DangerButton):hover {
+  background-color: var(--danger-bg, #fbe4e2);
 }
 
 :where(.us-reassign__actions) :where(.TextButton):focus-visible {

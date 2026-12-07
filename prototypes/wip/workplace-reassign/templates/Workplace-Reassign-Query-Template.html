@@ -5,7 +5,7 @@
       <p class="us-reassign__eyebrow">Reassigning this workplace</p>
       <h3 class="us-reassign__record-name">{#query.CurrentRecord}</h3>
       <ul class="us-reassign__record-meta">
-        <li>ID <span class="us-reassign__id">{#query.CurrentRecord_ID}</span></li>
+        <li>ID: <span class="us-reassign__id us-reassign__value">{#query.CurrentRecord_ID}</span></li>
         <li>{#query.CurrentRecord_Address}</li>
       </ul>
     </div>
@@ -13,7 +13,7 @@
 
   <div class="us-reassign__compare">
 
-    <section class="us-reassign__employer us-reassign__employer--from" aria-label="Current employer">
+    <div class="us-reassign__employer us-reassign__employer--from" aria-label="Current employer" role="group">
       <p class="us-reassign__role">Current employer <span class="us-reassign__tag">From</span></p>
       <div class="us-reassign__details">
         <h4 class="us-reassign__name">{#query.CurrentEmployer}</h4>
@@ -24,13 +24,13 @@
         </dl>
       </div>
       <p class="us-reassign__none">No current employer. This workplace isn't assigned to one.</p>
-    </section>
+    </div>
 
     <span class="us-reassign__arrow" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="M5 12h14M13 18l6-6M13 6l6 6"/></svg>
     </span>
 
-    <section class="us-reassign__employer us-reassign__employer--to" aria-label="New employer">
+    <div class="us-reassign__employer us-reassign__employer--to" aria-label="New employer" role="group">
       <p class="us-reassign__role">New employer <span class="us-reassign__tag">To</span></p>
       <div class="us-reassign__details">
         <h4 class="us-reassign__name">{#query.NewEmployer}</h4>
@@ -40,7 +40,7 @@
           <div class="us-reassign__field--wide"><dt>Address</dt><dd>{#query.NewEmployer_Address}</dd></div>
         </dl>
       </div>
-    </section>
+    </div>
 
   </div>
 
