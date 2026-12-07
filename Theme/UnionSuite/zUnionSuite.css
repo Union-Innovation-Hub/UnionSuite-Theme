@@ -33821,6 +33821,94 @@ body:not(.EasyEdit) .ContentItemContainer:has(> .us-activity-detail:not(.is-open
   margin-inline-start: auto;
 }
 
+/* While the order saves (aria-busy on the bar, data-us-milestones-saving on
+   the wrapper): "Saving the order" takes the hint's place with three
+   thinking dots after it, and the handles pulse down the list one row after
+   the next. Each handle's --us-reorder-row is its place in the list. */
+.us-milestones--reorder .us-milestones__reorder[aria-busy="true"] .us-milestones__reorder-hint {
+  display: none;
+}
+
+.us-milestones--reorder .us-milestones__reorder[aria-busy="true"] .us-milestones__reorder-status {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  clip: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  animation: us-milestone-saving-in .18s cubic-bezier(.2, 0, 0, 1);
+}
+
+.us-milestones--reorder .us-milestones__reorder-thinking {
+  display: none;
+}
+
+.us-milestones--reorder .us-milestones__reorder[aria-busy="true"] .us-milestones__reorder-thinking {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 3px;
+  margin-inline-start: calc(var(--space-2) - var(--space-3));
+  animation: us-milestone-saving-in .18s cubic-bezier(.2, 0, 0, 1);
+}
+
+.us-milestones--reorder .us-milestones__reorder-thinking > i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  animation: us-milestone-thinking 1s infinite ease-in-out;
+}
+
+.us-milestones--reorder .us-milestones__reorder-thinking > i:nth-child(2) {
+  animation-delay: .15s;
+}
+
+.us-milestones--reorder .us-milestones__reorder-thinking > i:nth-child(3) {
+  animation-delay: .3s;
+}
+
+.us-milestones--reorder[data-us-milestones-saving] .us-milestone__handle {
+  cursor: progress;
+  animation: us-milestone-saving-row 1.2s calc(var(--us-reorder-row, 0) * 90ms) infinite ease-in-out;
+}
+
+@keyframes us-milestone-saving-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes us-milestone-thinking {
+  0%,
+  60%,
+  100% {
+    opacity: .35;
+    transform: translateY(0);
+  }
+
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes us-milestone-saving-row {
+  0%,
+  50%,
+  100% {
+    opacity: .35;
+    transform: scale(1);
+  }
+
+  25% {
+    color: var(--text-strong);
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
 /* Rows while reordering: each sits on a tile reaching 4px past it; rows
    are 12px apart, so a 4px gap keeps the tiles apart. The pencil gives
    way to the handle, the status control shows the status without taking
@@ -33922,9 +34010,17 @@ body:not(.EasyEdit) .ContentItemContainer:has(> .us-activity-detail:not(.is-open
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .us-milestones--reorder .us-milestone__handle {
+  .us-milestones--reorder .us-milestone__handle,
+  .us-milestones--reorder .us-milestones__reorder-status,
+  .us-milestones--reorder .us-milestones__reorder-thinking,
+  .us-milestones--reorder .us-milestones__reorder-thinking > i {
     animation: none;
     transition: none;
+  }
+
+  /* No pulse: the waiting handles step back instead. */
+  .us-milestones--reorder[data-us-milestones-saving] .us-milestone__handle {
+    opacity: .45;
   }
 }
 

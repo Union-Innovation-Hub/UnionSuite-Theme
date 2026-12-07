@@ -21792,7 +21792,10 @@ SOFTWARE.
    saver (UnionSuiteMilestoneOrder.defineSaver; ActionDefinitions.js saves
    through CloudToolz). The toggle never discards a changed order: it asks
    for Save or Cancel. While reordering, statuses, edits, "Show completed"
-   and Add milestone wait; a failed save keeps the new order and says so. */
+   and Add milestone wait; a failed save keeps the new order and says so.
+   While the save runs (data-us-milestones-saving on the wrapper), the bar
+   says "Saving the order" beside three thinking dots and the handles pulse
+   down the list, one row after the next (owner, 8 December 2026). */
 (function () {
   'use strict';
   if (window.UnionSuiteMilestoneOrder) return;
@@ -21921,6 +21924,11 @@ SOFTWARE.
     const status = document.createElement('p');
     status.className = 'us-milestones__reorder-status';
     status.setAttribute('role', 'status');
+    // Three dots beside "Saving the order", shown only while the save runs.
+    const thinking = document.createElement('span');
+    thinking.className = 'us-milestones__reorder-thinking';
+    thinking.setAttribute('aria-hidden', 'true');
+    thinking.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
     const actions = document.createElement('div');
     actions.className = 'us-milestones__reorder-actions';
     const cancel = document.createElement('button');
@@ -21935,7 +21943,7 @@ SOFTWARE.
     save.disabled = true;
     save.addEventListener('click', () => void commit(wrapper));
     actions.append(cancel, save);
-    toolbar.append(hint, status, actions);
+    toolbar.append(hint, status, thinking, actions);
     return {toolbar, hint, save};
   }
 
@@ -21984,6 +21992,7 @@ SOFTWARE.
       window.UnionSuiteMilestones?.refresh();
     }
     states.delete(wrapper);
+    saving(wrapper, false);
     wrapper.removeAttribute('data-us-milestones-reordering');
     sectionsOf(wrapper).forEach(section => {
       section.querySelector('.us-milestone__handle')?.remove();
@@ -21999,6 +22008,19 @@ SOFTWARE.
     state.toolbar.remove();
   }
 
+  // The saving look: each row knows its place, so the handles' pulse runs
+  // down the list. The handles wait with the rest of the list.
+  function saving(wrapper, on) {
+    wrapper.toggleAttribute('data-us-milestones-saving', on);
+    sectionsOf(wrapper).forEach((section, index) => {
+      const handle = section.querySelector('.us-milestone__handle');
+      if (!handle) return;
+      handle.inert = on;
+      if (on) handle.style.setProperty('--us-reorder-row', String(index));
+      else handle.style.removeProperty('--us-reorder-row');
+    });
+  }
+
   async function commit(wrapper) {
     const state = states.get(wrapper);
     if (!state || state.toolbar.getAttribute('aria-busy') === 'true') return;
@@ -22006,12 +22028,14 @@ SOFTWARE.
     const buttons = [...state.toolbar.querySelectorAll('button')];
     state.toolbar.setAttribute('aria-busy', 'true');
     buttons.forEach(button => { button.disabled = true; });
-    say(wrapper, 'Saving the order…');
+    say(wrapper, 'Saving the order');
+    saving(wrapper, true);
     try {
       if (!saver) throw new Error('No milestone order saver is defined (UnionSuiteMilestoneOrder.defineSaver).');
       await saver({ordinals: sections.map(ordinalOf), wrapper});
     } catch (error) {
       console.warn(error.message);
+      saving(wrapper, false);
       state.toolbar.removeAttribute('aria-busy');
       buttons.forEach(button => { button.disabled = false; });
       say(wrapper, 'Order not saved. Try again.', {error: true});
