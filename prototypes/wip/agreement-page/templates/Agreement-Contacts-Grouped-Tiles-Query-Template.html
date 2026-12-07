@@ -1,6 +1,42 @@
-<!-- Agreement contacts, grouped tiles (option under review; see
-     contacts-compare.html, option 7). Option 6 with the review's
-     recommendations (owner, 3 October 2026):
+<!-- Agreement contacts, grouped tiles: the template the agreement page
+     uses. Option 7 of the contacts review (contacts-compare.html; owner,
+     3 October 2026), and from 7 December 2026 option 9: the same tile seen
+     as cards or as a list, with a checklist of who to email, Type chips, a
+     choice of order and the Lead's crown (US-CONTACT-VIEWS in
+     zUnionSuite.js, part of the us-agreement-contacts preset).
+
+     7 December 2026:
+     - Cards / List in the panel heading. One template: List is this tile
+       laid out as a row.
+     - Select, beside it: a tick box on every contact; Email contacts then
+       sends to those ticked.
+     - Behind the funnel, with more than four contacts: Type chips under the
+       group chips, and Order (By group, By type, A to Z). Order re-sorts
+       the results on the page, so past the first page (30 rows) it does not
+       reach.
+     - The Lead's crown, in the actions, as the Case team cards have: the
+       Lead has a solid amber crown; every other Staff contact has a quiet
+       Make lead button (agreements.set-lead), always visible at 950px and
+       below. A Member, Delegate or External has neither, but the space is
+       kept so the List columns line up. Make lead saves the agreement's
+       lead staff member through CloudToolz /ca/quick-update/set-lead-staff
+       (the agreement's StaffLeadID); the crown moves, the new Lead slides
+       to the top of their group and the banner's Lead staff reloads. It
+       needs ContactId to be the person's iMIS ID and ContactType to read
+       Staff for staff.
+
+     8 December 2026:
+     - Remove from agreement, the trash icon after the pencil
+       (agreements.remove-contact), as the Case team's Remove from case.
+       It first reads the contact as it is now (the Contacts Single API
+       IQA below, which must return Ordinal and ContactIsLead). Anyone but
+       the Lead closes up and an Undo line takes their place for 4 seconds;
+       the Lead's tile asks first, warning that the agreement will have no
+       lead. The save is CloudToolz /ca/quick-update/remove-contact, which
+       removes the contact row and blanks the agreement's StaffLeadID when
+       it was the Lead. Hidden while Select is on.
+
+     3 October 2026 (option 6 with the review's recommendations):
      - Group headings over the tiles, each with a colour dot and a count, so
        the group colours explain themselves. Headings step aside while a
        group filter is on, and when the list is four contacts or fewer or
@@ -9,7 +45,7 @@
        group (set once on the group setup), so SBU is the same colour on every
        agreement. A blank tone falls back to the IQA order.
      - The Lead is listed first in their group (the IQA sorts on
-       ContactIsLead) and marked with a star on the avatar.
+       ContactIsLead) and marked with the crown.
      - The name opens the contact's record (ContactUrl, as the theme's
        MemberUrl does; blank leaves plain text).
      - The send button emails the contacts on screen through iMIS's Create
@@ -26,6 +62,7 @@
        One section preset class (zUnionSuite.js) standing in for
        us-query-template us-contacts-tiles us-contacts-grouped
        us-contacts-facets us-contacts-group-filter us-contacts-group-tone
+       us-contacts-view-switch us-contacts-type-filter
        us-query-search us-action-agreements-add-contact
        us-action-agreements-email-contacts
        which is far over the iPart field's 100-character limit.
@@ -46,12 +83,16 @@
 
      Fields:
      Ordinal (required)      contact row ordinal; the pencil opens the edit popup, and the email action sends it when filtered
-     ContactId (required)    the contact's iMIS ID
+     ContactId (required)    the contact's iMIS ID; Make lead sends it as the new lead staff member
      ContactName (required)  name; also the avatar initials
      ContactUrl              the contact's record; blank leaves the name as plain text
-     ContactIsLead           true or 1 for the agreement's Lead; blank or false otherwise
+     ContactIsLead           true or 1 for the agreement's Lead; blank or false otherwise. The Lead is
+                             the agreement's StaffLeadID, which Make lead sets, so a custom SQL
+                             expression on the agreement and contact sources:
+                             CASE WHEN [vBoI4u_UT_CA_CollectiveAgreements].[StaffLeadID] = [vBoi4u_UT_CA_Contacts].[ContactId] THEN 'true' ELSE 'false' END
      ContactRole             role, first on the line under the name; blank collapses
-     ContactType             Staff | Member | Delegate | External; last on that line, muted; blank collapses
+     ContactType             Staff | Member | Delegate | External; last on that line, muted; blank collapses.
+                             Also the Type chips and By type, and only Staff has Make lead
      ContactGroup            group: heading and chip; on the card only when there are no headings; blank gathers under "No group"
      ContactGroupOrder       the group's display order (the IQA sorts on it; not shown)
      ContactGroupTone        info | purple | success | warning | danger | neutral; blank uses the IQA order
@@ -85,6 +126,9 @@
     </p>
   </div>
   <div class="us-contact-tile__actions">
+    <span class="us-contact-tile__crown" role="img" aria-label="Lead" title="Lead"><i class="ti ti-crown" aria-hidden="true"></i></span>
+    <button type="button" class="us-contact-tile__make-lead us-action-agreements-set-lead" data-ordinal="{#query.Ordinal}">Make lead</button>
     <button type="button" class="us-contact-tile__edit us-action-agreements-edit-contact" data-ordinal="{#query.Ordinal}">Edit contact</button>
+    <button type="button" class="us-action-agreements-remove-contact" data-ordinal="{#query.Ordinal}">Remove from agreement</button>
   </div>
 </article>

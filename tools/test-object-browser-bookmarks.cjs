@@ -75,6 +75,16 @@ test('display names: kept only when they differ from the path, and saved third',
   assert.equal(core.renameIn(list, key, '@/_i4u_/Core/Cases/UnionSuite/Manage-Case'), list);
 });
 
+test('a content page’s address: its folder and document name under the website', () => {
+  assert.equal(core.pageUrl('@/_i4u_/Core/Apps/Deployment', 'Shortcut_Manager', 'https://tenant.test/UTNewTheme/'), 'https://tenant.test/UTNewTheme/_i4u_/Core/Apps/Deployment/Shortcut_Manager.aspx');
+  assert.equal(core.pageUrl('@/_i4u_/Core/', 'Manage-Case', '/Staff'), '/Staff/_i4u_/Core/Manage-Case.aspx');
+  assert.equal(core.pageUrl('@', 'Home', ''), '/Home.aspx');
+  assert.equal(core.pageUrl('@/Client Pages', 'A & B', '/'), '/Client%20Pages/A%20%26%20B.aspx');
+  // Only the content tree holds pages.
+  assert.equal(core.pageUrl('$/_i4u_/Core', 'Case List', '/'), '');
+  assert.equal(core.pageUrl('@/_i4u_', '', '/'), '');
+});
+
 /* ---------------------------------------------------------------------------
  * In the browser
  * ------------------------------------------------------------------------ */
@@ -99,7 +109,7 @@ function row(key, name, type, container) {
 // floated address box and Go in their update panel, a tree in its splitter
 // pane (with a $find stub for the selected node and its key), Quick find,
 // and the list.
-function fixture(prefix, rows) {
+function fixture(prefix, rows, root = '$') {
   return `<!doctype html><html><head><meta charset="utf-8"><title>Object browser</title>
 <link rel="stylesheet" href="/theme/zUnionSuite.css">
 <style>body{font:14px sans-serif}.ObjectBrowserContentItem.selected{background:#003a4c;color:#fff}</style>
@@ -107,8 +117,8 @@ function fixture(prefix, rows) {
   window.__rowEvents = [];
   window.__go = [];
   // The tree shows display names; a path is made of document names.
-  const path = ['$', '_i4u_'];
-  const shown = ['$', 'i4u Folder'];
+  const path = ['${root}', '_i4u_'];
+  const shown = ['${root}', 'i4u Folder'];
   const keys = ['${KEYS.root}', '${KEYS.open}'];
   const node = i => i < 0 ? null : {
     get_text: () => shown[i],
@@ -117,11 +127,11 @@ function fixture(prefix, rows) {
   };
   window.$find = () => ({ get_selectedNode: () => node(path.length - 1) });
 </script></head><body>
-<input type="hidden" id="__ClientContext" value='{"loggedInPartyId":"100","isAnonymous":false}'>
+<input type="hidden" id="__ClientContext" value='{"loggedInPartyId":"100","isAnonymous":false,"websiteRoot":"https://tenant.test/UTNewTheme/"}'>
 <input type="hidden" id="__RequestVerificationToken" value="t">
 <div class="ObjectBrowserWrapper">
   <div id="${prefix}_AddressUpdatePanel" style="display:block;overflow:hidden">
-    <input type="text" class="InputXLarge" id="${prefix}_Address" value="$/_i4u_" style="float:left;box-sizing:border-box;width:400px;height:33px;padding:0 10px;border:1px solid #999">
+    <input type="text" class="InputXLarge" id="${prefix}_Address" value="${root}/_i4u_" style="float:left;box-sizing:border-box;width:400px;height:33px;padding:0 10px;border:1px solid #999">
     <input type="button" id="${prefix}_AddressGoButton" value="Go" style="float:left;height:33px" onclick="window.__go.push(document.getElementById('${prefix}_Address').value)">
   </div>
   <div class="QuickFindWrapper"><input type="text" id="${prefix}_ObjectQuickFindTextBox"></div>
@@ -136,7 +146,7 @@ function fixture(prefix, rows) {
 </body></html>`;
 }
 
-async function openPage(browser, { pagePath, prefix, rows, saved, scripts, iqaFavourites }) {
+async function openPage(browser, { pagePath, prefix, rows, saved, scripts, iqaFavourites, root }) {
   const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
   const requests = [];
@@ -150,7 +160,7 @@ async function openPage(browser, { pagePath, prefix, rows, saved, scripts, iqaFa
   await page.route(/.*/, async route => {
     const url = new URL(route.request().url());
     const method = route.request().method();
-    if (url.pathname === pagePath) return route.fulfill({ contentType: 'text/html', body: fixture(prefix, rows) });
+    if (url.pathname === pagePath) return route.fulfill({ contentType: 'text/html', body: fixture(prefix, rows, root) });
     if (url.pathname.startsWith('/theme/')) {
       const file = path.join(THEME, decodeURIComponent(url.pathname.slice('/theme/'.length)));
       return route.fulfill({ contentType: file.endsWith('.css') ? 'text/css' : 'text/javascript', body: fs.readFileSync(file, 'utf8') });
@@ -320,6 +330,52 @@ test('object browser rows, the address box and the Bookmarks pane', async t => {
     assert.deepEqual(group, ['us-copy us-ob-copy']);
     assert.equal(await page.$$eval('.us-doc-finder__star', stars => stars.length), 0);
     assert.match(await page.textContent('.us-ob-bookmarks__empty'), /star beside Go/);
+    await context.close();
+  });
+
+  await t.test('content designer: Open page in new tab on page rows only', async () => {
+    const { page, context } = await openPage(browser, {
+      pagePath: '/UTNewTheme/iMIS/ContentManagement/ContentDesigner.aspx',
+      prefix: 'ctl01_TemplateBody_ContentItemBrowser',
+      root: '@',
+      rows: row(KEYS.core, 'Core', 'CFL', 'true') + row(KEYS.content, 'Manage-Case', 'CON', 'false'),
+      saved: null,
+      scripts: ['Scripts/ObjectBrowser-Bookmarks.js']
+    });
+    await page.waitForSelector('.us-ob-open', { state: 'attached' });
+
+    // A folder keeps Copy path alone; a page gets the link before it.
+    const groups = await page.$$eval('tr.ObjectBrowserContentItem', rows => rows.map(row => [...row.querySelectorAll('.us-ob-actions > *')].map(node => node.className)));
+    assert.deepEqual(groups, [['us-copy us-ob-copy'], ['us-ob-open', 'us-copy us-ob-copy']]);
+    const link = await page.$eval('.us-ob-open', node => ({ href: node.href, target: node.target, rel: node.rel, label: node.getAttribute('aria-label') }));
+    assert.deepEqual(link, { href: 'https://tenant.test/UTNewTheme/_i4u_/Manage-Case.aspx', target: '_blank', rel: 'noopener', label: 'Open Manage-Case in a new tab' });
+
+    // Hidden until the row is selected; then beside Copy path, not over it.
+    await page.mouse.move(0, 0);
+    assert.equal(await page.$eval('.us-ob-open', node => getComputedStyle(node).visibility), 'hidden');
+    await page.$eval(`[id="${KEYS.content}"]`, node => node.classList.add('selected'));
+    assert.equal(await page.$eval('.us-ob-open', node => getComputedStyle(node).visibility), 'visible');
+    const boxes = await page.$eval(`[id="${KEYS.content}"]`, node => {
+      const open = node.querySelector('.us-ob-open').getBoundingClientRect();
+      const copy = node.querySelector('.us-ob-copy').getBoundingClientRect();
+      const name = node.querySelector('.ObjectBrowserContentListName').getBoundingClientRect();
+      return { beside: open.right <= copy.left, clear: name.right <= open.left, width: open.width };
+    });
+    assert.deepEqual(boxes, { beside: true, clear: true, width: 30 });
+
+    // It opens the page in a new tab and leaves the row alone: no select,
+    // no editor.
+    await page.evaluate(() => { window.__rowEvents.length = 0; });
+    await context.route('**/Manage-Case.aspx', route => route.fulfill({ contentType: 'text/html', body: '<title>Manage Case</title>' }));
+    const [popup] = await Promise.all([context.waitForEvent('page'), page.click('.us-ob-open')]);
+    await popup.waitForLoadState();
+    assert.equal(popup.url(), 'https://tenant.test/UTNewTheme/_i4u_/Manage-Case.aspx');
+    assert.deepEqual(await page.evaluate(() => window.__rowEvents), []);
+    await popup.close();
+
+    // Touch-sized on narrow windows.
+    await page.setViewportSize({ width: 800, height: 800 });
+    assert.equal(await page.$eval('.us-ob-open', node => node.getBoundingClientRect().width), 44);
     await context.close();
   });
 });

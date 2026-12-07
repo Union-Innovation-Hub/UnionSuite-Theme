@@ -32,6 +32,17 @@ function row(name, { selected = false, folder = true } = {}) {
     <span class="us-ob-actions"><button type="button" class="us-copy us-ob-copy" title="Copy path" aria-label="Copy path of ${esc(name)}" data-us-copy-text="${esc(path)}"></button></span></td></tr>`;
 }
 
+// The content designer: a folder row, and a selected content page whose row
+// has Open page in new tab before Copy path.
+const PAGES = '@/_i4u_/Core/Cases';
+
+function pageRow(name, { selected = false, folder = false } = {}) {
+  const open = folder ? '' : `<a class="us-ob-open" href="${esc(bookmarks.pageUrl(PAGES, name, '/'))}" target="_blank" rel="noopener" title="Open page in new tab" aria-label="Open ${esc(name)} in a new tab" onclick="return false"><i class="ti ti-external-link" aria-hidden="true"></i></a>`;
+  return `<tr class="ObjectBrowserContentItem us-ob-row${folder ? '' : ' us-ob-row--open'}${selected ? ' selected' : ''}"><td>
+    <span class="ObjectBrowserContentListName"><i class="ti ${folder ? 'ti-folder' : 'ti-file-text'}" aria-hidden="true"></i> <span>${esc(name)}</span></span>
+    <span class="us-ob-actions">${open}<button type="button" class="us-copy us-ob-copy" title="Copy path" aria-label="Copy path of ${esc(name)}" data-us-copy-text="${esc(bookmarks.joinPath(PAGES, name))}"></button></span></td></tr>`;
+}
+
 // The address box and Go as iMIS floats them, with the tools the script
 // puts after Go.
 const address = `<div class="demo-address">
@@ -74,5 +85,8 @@ figcaption{margin-top:8px;color:var(--text-muted);font:12px/1.5 var(--font-ui)}
   ${address}
   <div class="demo-tree-pane">${pane}<ul class="demo-tree">${tree}</ul></div>
   <table class="demo-list"><tbody>${rows}</tbody></table>
-</div><figcaption>The document browser open at <code>${esc(OPEN)}</code>, which is bookmarked: the star after Go is filled and the pane marks it. The copy icon beside it copies <code>${esc(OPEN)}</code>. <strong>Cases</strong> is selected: its copy icon copies <code>${esc(bookmarks.joinPath(OPEN, 'Cases'))}</code>.</figcaption></figure></body></html>`;
+</div><figcaption>The document browser open at <code>${esc(OPEN)}</code>, which is bookmarked: the star after Go is filled and the pane marks it. The copy icon beside it copies <code>${esc(OPEN)}</code>. <strong>Cases</strong> is selected: its copy icon copies <code>${esc(bookmarks.joinPath(OPEN, 'Cases'))}</code>.</figcaption></figure>
+<figure style="margin:20px 0 0"><div class="demo-browser" style="grid-template-columns:minmax(0,1fr)">
+  <table class="demo-list"><tbody>${pageRow('UnionSuite', { folder: true }) + pageRow('Manage-Case', { selected: true }) + pageRow('Case-List')}</tbody></table>
+</div><figcaption>The content designer at <code>${esc(PAGES)}</code>. <strong>Manage-Case</strong> is a content page and is selected: the link icon before its copy icon opens <code>${esc(bookmarks.pageUrl(PAGES, 'Manage-Case', '/'))}</code> in a new tab (switched off in this example). The folder has Copy path alone.</figcaption></figure></body></html>`;
 };

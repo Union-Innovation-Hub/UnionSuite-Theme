@@ -1,0 +1,31 @@
+/* Agreement contacts — option 8 under review (contacts-compare.html).
+   Not installed and not loaded by the agreement page. Option 9's rules
+   were promoted to zUnionSuite.css on 7 December 2026
+   (us-contacts-view-switch). Promotion target for C10: beside
+   US-CASE-PARTIES in zUnionSuite.css. */
+
+/* ── C10. us-agreement-contacts-preview (option 8) ───────────────
+   The case page's Parties list and preview on the agreement's contacts.
+   The layout, rows and preview are the theme's own (us-parties); these
+   rules are only what the agreement adds. */
+
+/* agreements.email-contacts does not read ticked rows, so the Select
+   toggle steps aside until it does. */
+:root .us-agreement-contacts-preview .us-parties__toolbar > .us-parties__pick.us-icon-button {
+  display: none;
+}
+
+/* A contact with no record has no profile to open. */
+.us-agreement-contacts-preview .us-case-member__profile[href=""] {
+  display: none;
+}
+
+/* The card's line: role · group · type, each collapsing when blank. */
+.us-agreement-contacts-preview .us-case-member__meta > span:empty {
+  display: none;
+}
+
+/* Email and phone side by side under the card's header. */
+.us-agreement-contacts-preview .us-case-member > .us-fields {
+  margin-top: var(--space-4);
+}

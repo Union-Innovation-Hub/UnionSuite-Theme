@@ -1,0 +1,69 @@
+<!-- Agreement contacts as a list and a preview (option under review; see
+     contacts-compare.html, option 8). The case page's Parties section
+     (US-CASE-PARTIES, the us-parties class) on the Contacts IQA: a short
+     selectable row per contact on the left third, the chosen contact's card
+     on the right two-thirds. The Lead is chosen first.
+     The row: avatar in the group colour, name, "role · type", and the group
+     as a badge in its tone. The card: name (crown for the Lead), role,
+     group and type, Edit contact and View profile, then email and phone as
+     fields. Everything comes from the list's own row, so there is no second
+     IQA (the case page loads a party details IQA for its card).
+
+     iPart CSS class: us-agreement-contacts-preview
+       A section preset to add on promotion, standing for
+       us-query-template us-parties us-query-search us-contacts-lead-first
+       us-contacts-group-tone us-action-agreements-add-contact
+       (contacts-views.candidate.js expands it until then).
+     Native title: Contacts. Display in cards / columns: unchecked. Header/Footer blank.
+     Rows per page: 30. No results: "No contacts on this agreement."
+     IQA sort: ContactGroupOrder, then ContactIsLead (descending), then ContactName.
+
+     Still the case page's, to change on promotion (contacts-views.candidate.js
+     stands in): the toolbar's send button is cases.email-parties and its
+     line says "parties"; the candidate swaps in agreements.email-contacts
+     and "contacts", and hides the Select toggle, which that action does
+     not read.
+
+     Fields (the option 7 columns; no new ones):
+     Ordinal (required)      contact row ordinal; Edit contact opens the edit popup
+     ContactId (required)    the contact's iMIS ID
+     ContactName (required)  name; also the avatar initials
+     ContactUrl              the contact's record, for View profile; blank hides the button
+     ContactIsLead           true or 1 for the agreement's Lead: chosen first, crown on the card
+     ContactRole             role, on the row and the card; blank collapses
+     ContactType             Staff | Member | Delegate | External; blank collapses
+     ContactGroup            group: the row's badge and the card's line; blank leaves no badge
+     ContactGroupTone        info | purple | success | warning | danger | neutral; the badge and avatar colour
+     ContactEmail            email, a field on the card; blank shows a dash
+     ContactPhone            phone, a field on the card; blank shows a dash -->
+<div class="us-party" data-us-contact-id="{#query.ContactId}" data-us-contact-ordinal="{#query.Ordinal}" data-us-contact-lead="{#query.ContactIsLead}" data-us-contact-type="{#query.ContactType}"
+  data-us-contact-group="{#query.ContactGroup}" data-us-contact-group-tone="{#query.ContactGroupTone}"
+  data-us-search="{#query.ContactName} {#query.ContactRole} {#query.ContactType} {#query.ContactGroup} {#query.ContactEmail} {#query.ContactPhone}">
+  <button type="button" class="us-party__select" aria-pressed="false">
+    <span class="us-avatar us-avatar--md" data-us-avatar-name="{#query.ContactName}" aria-hidden="true"></span>
+    <span class="us-party__copy">
+      <span class="us-party__name">{#query.ContactName}</span>
+      <span class="us-party__meta"><span>{#query.ContactRole}</span><span>{#query.ContactType}</span></span>
+    </span>
+    <span class="us-badge us-badge--{#query.ContactGroupTone} us-party__standing">{#query.ContactGroup}</span>
+  </button>
+  <div class="us-party__detail" hidden>
+    <div class="us-case-member">
+      <div class="us-case-member__head">
+        <span class="us-avatar us-avatar--md" data-us-avatar-name="{#query.ContactName}" aria-hidden="true"></span>
+        <div class="us-case-member__who">
+          <p class="us-case-member__name"><span class="us-case-member__name-text">{#query.ContactName}</span><span class="us-party__crown" role="img" aria-label="Lead" title="Lead"><i class="ti ti-crown" aria-hidden="true"></i></span></p>
+          <p class="us-case-member__meta us-party__meta"><span>{#query.ContactRole}</span><span>{#query.ContactGroup}</span><span>{#query.ContactType}</span></p>
+        </div>
+        <div class="us-case-member__actions">
+          <button type="button" class="us-action-agreements-edit-contact" data-ordinal="{#query.Ordinal}">Edit contact</button>
+          <a class="TextButton us-outline-button us-case-member__profile" href="{#query.ContactUrl}"><i class="ti ti-id" aria-hidden="true"></i>View profile</a>
+        </div>
+      </div>
+      <dl class="us-fields">
+        <div class="us-fields__field"><dt>Email</dt><dd>{#query.ContactEmail}</dd></div>
+        <div class="us-fields__field"><dt>Phone</dt><dd>{#query.ContactPhone}</dd></div>
+      </dl>
+    </div>
+  </div>
+</div>

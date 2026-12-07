@@ -51,6 +51,7 @@ it would open; its close callback runs, so the in-place refresh is exercised.
 | `index.html` | Page composition with native iMIS wrapper fixtures. Links the real theme CSS/JS, `ActionDefinitions.js` and client `Actions.js`, then the candidates. Each iPart's settings (type, CSS class, template) are in the comment above it. Coverage and Terms & Schedule match the live page (owner, 9 October 2026): Coverage is a section switcher (Summary: the Coverage Trackers counts and the rule groups; Members and Organisations: the covered records reports, sample columns), and Terms & Schedule is the terms then the scheduled increases as expandable groups with the totals strip (increases-compare.html option 4; the Add scheduled increase form and the summary Query Menu are gone). The fixture holds the live terms, increases, rules and counts. |
 | `index-v2.html` | Layout v2 for comparison (3 October 2026): four tabs, each answering one question. Overview (Summary first, full width: the status alert and key details from the Agreement Summary IQA; then Tasks, Milestones, Meetings, Key dates, Contacts), Details (Agreement details and Resolution, which has no alert; Coverage), Activity (Notes, Attachments, Reports), Terms & Schedule (Terms, Scheduled increases with an Add increase heading button in place of the form; popup URL is a placeholder). Same templates, fixtures and candidates. Generated once from `index.html`, not kept in sync. The toolbar links the two layouts. |
 | `templates/` | Author Query Template HTML, one per list, with the iPart settings and field list in its header comment. Field aliases are the ones in the current live templates. |
+| `Tasks-IQA-Build.md` | Build notes for the Tasks IQA (7 December 2026): the case Tasks IQA's columns for an agreement, what the live IQA has today, and the quick add flow `/ca/quick-add/task` (built by `flows/build-flows.cjs`). Tasks are the first of the sections shared with the case page to work as the case's (owner, 7 December 2026: "the positioning doesn't need to match, but each shared section's functionality does"; one section at a time): Add task is a composer in the panel (`agreements.add-task` in ActionDefinitions.js), the banner's Add task is `agreements.add-task-form`, and the fixture answers `/ca/quick-add/task` and a read of the page, so the new row slides in. Meetings are the second (7 December 2026): Add meeting is a composer (`agreements.add-meeting`, `/ca/quick-add/meeting`, built by `flows/build-flows.cjs`; it needs a `Title` column on `i4u_UT_CA_Meetings`, which the form's flow does not write), the banner's is `agreements.add-meeting-form`, and the Meetings template shows `MeetingTitle` as the case's does. Still to do, in turn: notes, attachments, the timeline, the note and task form. |
 | `Field-Groups-IQA-Build.md` | Build notes for the Agreement details, Key dates and Resolution IQAs (B2): sources, filter, aliases and expressions. |
 | `build-embed.cjs` → `agreement-page-embed.html` | One HTML block (214 KB) with the candidate CSS and JS, for a Content HTML iPart at the top of the live page while the candidates are under test. Generated: rebuild with `node prototypes/wip/agreement-page/build-embed.cjs` after changing any candidate file (`--check` reports a stale copy). Its first script must run before the theme's task code; `UnionSuiteAgreementEmbed.status()` in the console reports it. |
 | `agreement-actions.candidate.js` | Agreement actions (`us-action-agreements-*`) replacing the `CA_*` launchers, the shared CloudToolz call and the agreement task saver. Target: `Theme/UnionSuite/Scripts/ActionDefinitions.js`. |
@@ -424,6 +425,140 @@ guide (templates, field definitions and component sections).
       A missing email or phone shows a muted dash. Avatar initials are
       pulled toward the strong text colour (6.0 to 9.2:1 light, 6.7 to
       7.4:1 dark). Cards went from 125px to 102px.
+   Reopened (owner, 7 December 2026: not sure about option 7 as built).
+   Two more options are in `contacts-compare.html`, both under review and
+   neither loaded by the agreement page. Their styles and script are
+   `contacts-views.candidate.css` and `contacts-views.candidate.js` (the
+   script loads before the theme script). Both use option 7's IQA columns.
+   8. List and preview (`us-agreement-contacts-preview`,
+      `templates/Agreement-Contacts-Preview-Query-Template.html`): the case
+      page's Parties section (`us-parties`, US-CASE-PARTIES) on the
+      contacts. A selectable row per contact (avatar in the group colour,
+      name, role · type, group badge) and the chosen contact's card beside
+      it (crown for the Lead, Edit contact, View profile, email, phone).
+      The card is filled from the list's own row, so there is no details
+      IQA. To do on promotion: the theme's parties script hard-codes
+      `cases.email-parties` and the word "parties"; the candidate script
+      swaps in `agreements.email-contacts` and "contacts" and hides the
+      Select toggle (that action does not read ticked rows). There are no
+      group headings or group filter in this option.
+   9. Cards or list (`us-contacts-view-switch` beside
+      `us-agreement-contacts`): option 7 with a Cards / List switch in the
+      panel heading, as the IQA designer's Relations heading has Tree /
+      List. One template (option 7's); List view
+      (`us-contacts-view-list`) lays the same tile out as a row with
+      columns that line up, and stacks below 620px of panel. Headings,
+      filter, search, count and send are unchanged. The choice is kept in
+      localStorage (`usAgreementContactsView`). List view is option 5's
+      layout, not its markup: there are no role chips.
+      Select who to email (owner, 7 December 2026: likes the switch, and
+      wants the case page's checklist): a Select toggle beside the switch
+      puts a tick box on every contact in either view (a card's pencil
+      steps aside for it; a row gets a leading column), and a line over
+      the list reads "3 of 15 selected · Email sends to those ticked" with
+      Select all (those the filters leave shown) and Clear. A press
+      anywhere on a contact ticks it; turning Select off clears the ticks.
+      To do on promotion: `agreements.email-contacts` (`contactOrdinals`
+      in `Scripts/ActionDefinitions.js`) still sends the contacts on
+      screen, so while Select is on it must send the ticked ordinals. The
+      candidate only stops a send with nothing ticked.
+      The Lead crown (owner, 7 December 2026: wants to set the lead staff
+      quickly; a dedicated crown, not a clickable initials circle), as the
+      Case team cards have. Option 9 now has its own template,
+      `templates/Agreement-Contacts-Switch-Query-Template.html`: option 7's
+      tile plus, in the actions, a solid amber crown for the Lead and a
+      quiet Make lead crown button (`agreements.set-lead`) for every other
+      Staff contact. Members and Externals have neither; the button keeps
+      its space so the List columns line up, and it steps aside while
+      Select is on. The avatar's crown badge is left off in this option.
+      Pressing Make lead moves the crown and slides the card to the top of
+      its group. To build before promotion: `agreements.set-lead` is a
+      stand-in defined in `contacts-views.candidate.js` that only changes
+      the page; it needs an endpoint, and a decision on what the save does
+      to the role text (the sample data treats the role "Lead" as the
+      Lead, so the old Lead still reads "Lead · Staff" after the move).
+      Order (owner, 7 December 2026: a toggle to group or not, behind the
+      funnel so the heading stays readable): a row under the group chips
+      in the filter area, "By group" (the IQA order, with headings) or
+      "A to Z" (one list by name, the Lead first, no headings; each card
+      or row then shows its group in the role line, and the List view
+      gives that column more room). It is there only when the group chips
+      are. A to Z re-sorts the results on the page; the IQA order is kept
+      and put back for By group. The choice is kept in localStorage
+      (`usAgreementContactsOrder`). On promotion this belongs in the
+      theme's contact facets script (US-CONTACT-FACETS), which builds the
+      strip; the candidate adds its row from outside with its own chip
+      class, because that script reads every `us-contact-chip` as a filter
+      value.
+      Type and By type (owner, 7 December 2026): a Type row of chips
+      (Staff, Member, External, with counts) under the group chips, and a
+      third Order choice, "By type", with a heading over each type. The
+      theme's facets script already filters on `type` and names it beside
+      the count; it only builds no row for it on this panel, so the
+      candidate adds the row (the theme's own `us-contact-chip` in a
+      `data-us-contact-facet="type"` row) and paints its counts and
+      pressed state, reading the pressed type back from the heading. On
+      promotion: `facetRow('type', 'Type')` and its paint call in that
+      script. Known quirk: the group chips follow the order on screen, so
+      they reorder under By type and A to Z.
+      Filter area layout (owner, 7 December 2026): with room (760px of
+      panel), the chip rows on the left and, on the right, the search
+      level with the first row and its hint straight under it (the hint
+      is about the search, so it moved, not Order).
+      Cards with the crown (owner, 7 December 2026: the crown sat over the
+      role line): the buttons take both rows beside the name and the role
+      line wraps before them, where option 7 runs it under the pencil. A
+      long role line now takes a second line (cards 102px or 118px).
+      Select in List view (owner, 7 December 2026): the tick boxes slide
+      in from the left while the row's content slides right to make room,
+      as the case page's party cards do. The box sits over the row's
+      start instead of in a grid column, so the columns line up throughout.
+   `contacts-compare.html` no longer loads `agreement-actions.candidate.js`:
+   the agreement actions are in the theme's `ActionDefinitions.js`, and
+   loading both registered each twice and disabled every button.
+
+      **Promoted, 7 December 2026** (owner: "promote option 9 to the
+      theme"). Option 9 is the agreement page's Contacts: the
+      `us-agreement-contacts` preset now includes `us-contacts-view-switch`
+      and `us-contacts-type-filter`, so the iPart class is unchanged.
+      `US-CONTACT-VIEWS` (zUnionSuite.js) is the Cards / List switch,
+      Select, Order and the crown's move; the Type row is in
+      `US-CONTACT-FACETS`; the rules are in zUnionSuite.css beside
+      us-contacts-grouped. `agreements.email-contacts` sends the ticked
+      ordinals while Select is on. `agreements.set-lead` posts
+      `/ca/quick-update/set-lead-staff` (flow CA: Quick Update - Set Lead
+      Staff, `flows/build-flows.cjs --flow=/cases/quick-update/set-lead-staff`,
+      into `dist/Imports/Agreement-Set-Lead-Staff-Flow.json`), which sets
+      the agreement's `StaffLeadID`. The template is
+      `Agreement-Contacts-Grouped-Tiles-Query-Template.html`, with the
+      crown in its actions (the separate Switch template is gone).
+      Confirmed by the owner, 8 December 2026: the Lead is the
+      agreement's `StaffLeadID`, as the banner's Lead staff is, so Make
+      lead leaves each contact's role text alone and `ContactIsLead` must
+      follow `StaffLeadID` in both Contacts IQAs. Still as they were:
+      By type and A to Z sort only the page of results loaded, and the
+      group chips follow the order on the page. contacts-compare.html
+      now shows options 1 to 7 with the promoted controls too, since
+      they share the preset; contacts-views.candidate.css and .js keep
+      option 8 only. DEPLOY.md has the Pending row.
+
+      **Remove from agreement, promoted 8 December 2026** (owner: "similar
+      to the remove case staff with the warning and undo function",
+      then "promote the remove staff function to theme"). A trash icon
+      after the pencil: `agreements.remove-contact`, a third kind in the
+      removal engine at the foot of Scripts/ActionDefinitions.js. It
+      reads the Contacts Single API IQA first. Anyone but the Lead
+      closes up with an Undo line for 4 seconds; the Lead asks on the
+      tile first, with one amber warning, and then saves at once. The
+      save is `/ca/quick-update/remove-contact` (flow CA: Quick Update -
+      Remove Contact, built by `flows/build-flows.cjs` from the owner's
+      copy of the cases Remove Staff flow into
+      `dist/Imports/Agreement-Remove-Contact-Flow.json`), which blanks
+      the agreement's `StaffLeadID` when the Lead is removed. A contact
+      waiting out its Undo carries `data-us-contact-removed`, which the
+      contact filters and views leave out. The mock files
+      (contacts-remove.candidate.*) are gone. Known: removing the first
+      contact of a group puts the Undo line above that group's heading.
 11. **Terms layout** — decided: option 7, expandable rows (owner, 4 October
     2026), promoted to the theme as `US-TERMS` (zUnionSuite.css and .js;
     `us-agreement-terms` now adds `us-terms`) with the template in

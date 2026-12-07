@@ -98,11 +98,11 @@
       {Ordinal: '607', FileName: 'Screenshot 2026-06-03 122317', TagNames: 'ID,new tag', TagOrdinals: '16,10', UniqueID: '01S3AQU4AGLJDG4BVHWBEIJAJARH4HMFGQ', EntityCode: 'DEMO', CreatedBy: 'Andrew O Newnham', CreatedOn: '4/06/2026'}
     ],
     meetings: [
-      {Ordinal: '21', 'Date-ISO': '2026-10-14', 'Date-Month': 'Oct', 'Date-Day': '14', MeetingType: 'Hearing', Matter: 'FairWorkAct', 'Date-Time': '10:00 AM', Location: 'Fair Work Commission, Melbourne'},
-      {Ordinal: '22', 'Date-ISO': '2026-10-21', 'Date-Month': 'Oct', 'Date-Day': '21', MeetingType: 'General', Matter: 'EADispute', 'Date-Time': '02:00 PM', Location: ''},
-      {Ordinal: '19', 'Date-ISO': '2026-07-31', 'Date-Month': 'Jul', 'Date-Day': '31', MeetingType: 'General', Matter: 'EADispute', 'Date-Time': '12:30 PM', Location: ''},
-      {Ordinal: '20', 'Date-ISO': '2026-07-16', 'Date-Month': 'Jul', 'Date-Day': '16', MeetingType: 'General', Matter: 'EADispute', 'Date-Time': '02:00 PM', Location: ''},
-      {Ordinal: '18', 'Date-ISO': '2026-05-20', 'Date-Month': 'May', 'Date-Day': '20', MeetingType: 'General', Matter: 'Other', 'Date-Time': '11:47 AM', Location: 'aa'}
+      {Ordinal: '21', 'Date-ISO': '2026-10-14', 'Date-Month': 'Oct', 'Date-Day': '14', MeetingTitle: 'Hearing – FairWorkAct', MeetingType: 'Hearing', Matter: 'FairWorkAct', 'Date-Time': '10:00 AM', Location: 'Fair Work Commission, Melbourne'},
+      {Ordinal: '22', 'Date-ISO': '2026-10-21', 'Date-Month': 'Oct', 'Date-Day': '21', MeetingTitle: 'General – EADispute', MeetingType: 'General', Matter: 'EADispute', 'Date-Time': '02:00 PM', Location: ''},
+      {Ordinal: '19', 'Date-ISO': '2026-07-31', 'Date-Month': 'Jul', 'Date-Day': '31', MeetingTitle: 'General – EADispute', MeetingType: 'General', Matter: 'EADispute', 'Date-Time': '12:30 PM', Location: ''},
+      {Ordinal: '20', 'Date-ISO': '2026-07-16', 'Date-Month': 'Jul', 'Date-Day': '16', MeetingTitle: 'General – EADispute', MeetingType: 'General', Matter: 'EADispute', 'Date-Time': '02:00 PM', Location: ''},
+      {Ordinal: '18', 'Date-ISO': '2026-05-20', 'Date-Month': 'May', 'Date-Day': '20', MeetingTitle: 'General – Other', MeetingType: 'General', Matter: 'Other', 'Date-Time': '11:47 AM', Location: 'aa'}
     ],
     notes: [
       {Ordinal: '808', CreatedOn: '1/10/2026', CreatedTime: '9:14 am', CreatedBy: 'Hub TestLastName', Priority: '', AccessClass: '', Note: 'Task goes here', Category: 'Task'},
@@ -192,13 +192,15 @@
   };
 
   // Which template fills which list, and whether "Display in cards" is on.
+  // rows as a function: read each time the list is drawn, for the lists a
+  // quick add changes.
   const lists = [
-    {set: 'ap-tasks', template: 'Agreement-Tasks-Query-Template.html', rows: (allTasksDone ? rows.tasks.map(row => ({...row, TAskCheckCSS: 'done', TaskStatusCSS: 'actioned', OverdueText: ''})) : rows.tasks).map(taskColumns)},
+    {set: 'ap-tasks', template: 'Agreement-Tasks-Query-Template.html', rows: () => (allTasksDone ? rows.tasks.map(row => ({...row, TAskCheckCSS: 'done', TaskStatusCSS: 'actioned', OverdueText: ''})) : rows.tasks).map(taskColumns)},
     {set: 'ap-milestones', template: 'Agreement-Milestones-Query-Template.html', rows: rows.milestones},
     {set: 'ap-contacts', template: 'Agreement-Contacts-Grouped-Tiles-Query-Template.html', rows: rows.contacts},
     {set: 'ap-attachments', template: 'Agreement-Attachments-Query-Template.html', rows: rows.attachments},
     {set: 'ap-meetings', template: 'Agreement-Meetings-Query-Template.html', rows: pastMeetingsOnly ? rows.meetings.filter(row => row['Date-ISO'] < window.UnionSuiteQueryStatesConfig.today) : rows.meetings},
-    {set: 'ap-notes', template: readingNotes ? 'Agreement-Notes-Reading-Query-Template.html' : 'Agreement-Notes-Ledger-Query-Template.html', rows: readingNotes ? rows.notes : rows.notes.map(ledgerNote)},
+    {set: 'ap-notes', template: readingNotes ? 'Agreement-Notes-Reading-Query-Template.html' : 'Agreement-Notes-Ledger-Query-Template.html', rows: () => readingNotes ? rows.notes : rows.notes.map(ledgerNote)},
     {set: 'ap-terms', template: 'Agreement-Terms-Query-Template.html', rows: rows.terms},
     {set: 'ap-increases', template: 'Agreement-Increases-Query-Template.html', rows: rows.increases},
     {set: 'ap-coverage-rules', template: 'Agreement-Coverage-Rules-Query-Template.html', rows: coverageRules}
@@ -230,20 +232,22 @@
 
   const templates = new Map();
 
-  async function renderList(list) {
+  // doc: the page to fill; a read of the page (below) passes its own copy.
+  async function renderList(list, doc = document) {
     if (!templates.has(list.template)) {
       const response = await nativeFetch('templates/' + list.template);
       templates.set(list.template, (await response.text()).replace(/<!--[sS]*?-->/g, '').trim());
     }
     const template = templates.get(list.template);
-    const set = document.getElementById(list.set);
+    const set = doc.getElementById(list.set);
     if (!set) return;
+    const listRows = typeof list.rows === 'function' ? list.rows() : list.rows;
     if (list.set === 'ap-notes' && readingNotes) {
       const wrapper = set.closest('.us-notes');
       wrapper.classList.replace('us-notes--ledger', 'us-notes--reading');
       wrapper.classList.remove('us-list-scroll');
     }
-    set.innerHTML = list.rows.map((row, index) => list.cards
+    set.innerHTML = listRows.map((row, index) => list.cards
       ? `<section data-item='${list.set}-${index}' class='mb-3'><div class='card QueryTemplateItem'><div class='card-body'>${fill(template, row)}</div></div></section>`
       : `<section data-item='${list.set}-${index}'><div class='QueryTemplateItem'>${fill(template, row)}</div></section>`).join('');
   }
@@ -252,12 +256,14 @@
     // No refresh calls here: in iMIS nothing outside the theme calls them, so
     // the theme must notice the rendered rows on its own (it did not, for the
     // milestone rail, until 3 October 2026).
-    await Promise.all(lists.filter(list => !only || only.includes(list.set)).map(renderList));
+    await Promise.all(lists.filter(list => !only || only.includes(list.set)).map(list => renderList(list)));
   }
 
   // A refreshed iPart comes back from the page with its (empty) fixture list;
-  // refill it, as iMIS would return it with rows.
+  // refill it, as iMIS would return it with rows. Not after a composer's
+  // quiet insert, which adds its rows to the list itself.
   document.addEventListener('us:query-template-refreshed', event => {
+    if (event.detail?.inserted != null) return;
     const sets = [...(event.detail?.container?.querySelectorAll('.QueryTemplateSet[id]') || [])].map(set => set.id);
     if (sets.length) renderLists(sets).catch(error => console.error(error));
   });
@@ -274,8 +280,44 @@
     ok: status < 400, status, json: async () => data, text: async () => JSON.stringify(data)
   }), delay));
 
+  // A task added in the panel (the Add task composer), as /ca/quick-add/task
+  // would save it: the Tasks IQA's next row, and a note of category Task.
+  let addedTasks = 0;
+  function addTask(body) {
+    const ordinal = String(900 + addedTasks++);
+    const due = body.DueDate ? body.DueDate.split('-').reverse().map(part => String(Number(part))).join('/') : '';
+    const overdue = Boolean(body.DueDate) && body.DueDate < window.UnionSuiteQueryStatesConfig.today;
+    rows.tasks.push({Ordinal: ordinal, Note: body.Task || '', TAskCheckCSS: '', TaskStatusCSS: overdue ? 'overdue' : 'outstanding', Deadline: due,
+      OverdueText: overdue ? ' - Overdue' : '', AssignedTo: "Mary O'Conner", PriorityBadge: '', TaskNote: '', TaskTags: ''});
+    rows.notes.unshift({Ordinal: ordinal, CreatedOn: '2/10/2026', CreatedTime: '9:' + String(30 + addedTasks).padStart(2, '0') + ' am', CreatedBy: "Mary O'Conner",
+      Priority: '', AccessClass: '', Note: body.Task || '', Category: 'Task'});
+    return ordinal;
+  }
+
+  // A meeting added in the panel, as /ca/quick-add/meeting would save it.
+  let addedMeetings = 0;
+  function addMeeting(body) {
+    const ordinal = String(50 + addedMeetings++);
+    const day = new Date((body.Date || '2026-10-02') + 'T00:00:00');
+    const [hour, minute] = (body.Time || '').split(':').map(Number);
+    const time = body.Time ? String(hour % 12 || 12).padStart(2, '0') + ':' + String(minute).padStart(2, '0') + (hour < 12 ? ' AM' : ' PM') : '';
+    rows.meetings.push({Ordinal: ordinal, 'Date-ISO': body.Date, 'Date-Month': day.toLocaleDateString('en-AU', {month: 'short'}), 'Date-Day': String(day.getDate()),
+      MeetingTitle: body.Title || '', MeetingType: 'General', Matter: '', 'Date-Time': time, Location: body.Location || ''});
+    return ordinal;
+  }
+
   window.fetch = async (input, init = {}) => {
     const target = new URL(typeof input === 'string' ? input : input.url, location.href);
+    // A read of the page itself (a Query Template refresh, a composer's
+    // quiet insert): the served page with every list filled from the sample
+    // data, as iMIS renders it, after an iMIS-like wait.
+    if (target.origin === location.origin && target.pathname === location.pathname && (init.method || 'GET') === 'GET') {
+      const text = await (await nativeFetch(target.href, {cache: 'no-store'})).text();
+      const doc = new DOMParser().parseFromString(text, 'text/html');
+      await Promise.all(lists.map(list => renderList(list, doc)));
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      return new Response('<!DOCTYPE html>' + doc.documentElement.outerHTML, {status: 200, headers: {'Content-Type': 'text/html; charset=utf-8'}});
+    }
     // The tracker folder's listing (DocumentSummary FindByPath, then
     // FindDocumentsInFolder), as the Needs Attention loader asks for it.
     if (target.pathname === '/api/DocumentSummary/_execute') {
@@ -366,6 +408,8 @@
       if (target.pathname === '/flowz/sharepoint/download') {
         return reply({FileName: 'sample.txt', Base64string: btoa('Sample file from the offline agreement prototype.')}, 200, 500);
       }
+      if (target.pathname === '/ca/quick-add/meeting') return reply({Ordinal: addMeeting(JSON.parse(init.body || '{}'))}, 200, 500);
+      if (target.pathname === '/ca/quick-add/task') return reply({Ordinal: addTask(JSON.parse(init.body || '{}'))}, 200, 500);
       toast('Saved through CloudToolz ' + target.pathname + ' (offline sample).');
       return reply({}, 200, 700);
     }

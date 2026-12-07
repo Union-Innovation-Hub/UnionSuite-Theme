@@ -3406,7 +3406,7 @@ SOFTWARE.
     // Coverage rules as rule groups (US-COVERAGE-RULES, decided 4 October 2026).
     'us-agreement-coverage': ['us-query-template', 'us-coverage-rules', 'us-action-agreements-edit-coverage'],
     // The contacts scripts also read this class for the agreement's search wording.
-    'us-agreement-contacts': ['us-query-template', 'us-contacts-tiles', 'us-contacts-grouped', 'us-contacts-facets', 'us-contacts-group-filter', 'us-contacts-group-tone', 'us-query-search', 'us-action-agreements-add-contact', 'us-action-agreements-email-contacts'],
+    'us-agreement-contacts': ['us-query-template', 'us-contacts-tiles', 'us-contacts-grouped', 'us-contacts-facets', 'us-contacts-group-filter', 'us-contacts-group-tone', 'us-contacts-view-switch', 'us-contacts-type-filter', 'us-query-search', 'us-action-agreements-add-contact', 'us-action-agreements-email-contacts'],
     // Case parties as a list and a preview (US-CASE-PARTIES, owner, 8 October
     // 2026): the primary party first, since an IQA cannot sort on it.
     'us-case-parties': ['us-query-template', 'us-parties', 'us-query-search', 'us-contacts-lead-first', 'us-action-cases-add-party'],
@@ -6885,6 +6885,11 @@ SOFTWARE.
                                      attribute (the v1 page's behaviour).
                                      Picking one filters on that attribute
                                      exactly and clears the typed text.
+   ... us-contacts-type-filter       with the group chips, a Type row: one
+                                     chip per system type (Staff, Member,
+                                     Delegate, External, then any other),
+                                     combining with the group (owner,
+                                     7 December 2026).
 
    Groups are numbered in IQA order (data-us-contact-group-index) for
    us-contacts-group-tint. A row the filters exclude gets the hidden
@@ -6904,6 +6909,9 @@ SOFTWARE.
   const AGREEMENT_PLACEHOLDER = 'Search name, role or group';
   const FACETS = ['group', 'role', 'type', 'name'];
   const LABELS = {group: 'Group', role: 'Role', type: 'Type', name: 'Name'};
+  // The Type chips' order, and US-CONTACT-VIEWS' "By type": the known
+  // types, then any other by name, then blank.
+  const TYPE_ORDER = ['staff', 'member', 'delegate', 'external'];
   const states = new WeakMap();
   let suggestId = 0;
 
@@ -6926,7 +6934,8 @@ SOFTWARE.
   // to the row's own name element when the template has no attribute.
   function rowsOf(set) {
     return [...set.children]
-      .filter(child => child.localName === 'section')
+      // Not a contact waiting out its removal (agreements.remove-contact).
+      .filter(child => child.localName === 'section' && !child.hasAttribute('data-us-contact-removed'))
       .map(section => ({section, row: section.querySelector('[data-us-contact-group]')}))
       .filter(entry => entry.row)
       .map(entry => {
@@ -6953,6 +6962,16 @@ SOFTWARE.
     const values = [...counts.keys()];
     if (order === 'count') values.sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b));
     return values;
+  }
+
+  function typeRank(type) {
+    const index = TYPE_ORDER.indexOf(String(type || '').trim().toLowerCase());
+    if (index >= 0) return index;
+    return type ? TYPE_ORDER.length : TYPE_ORDER.length + 1;
+  }
+
+  function compareTypes(one, two) {
+    return typeRank(one) - typeRank(two) || String(one).localeCompare(String(two));
   }
 
   // Groups are numbered in the order the IQA returns them, blank last and
@@ -7016,7 +7035,9 @@ SOFTWARE.
       node.append(summary);
     }
     node.append(facetRow('group', 'Group'));
-    if (!state.groupFilter) node.append(facetRow('role', 'Role'));
+    // Shown only on a us-contacts-type-filter section (apply).
+    if (state.groupFilter) node.append(facetRow('type', 'Type'));
+    else node.append(facetRow('role', 'Role'));
     return node;
   }
 
@@ -7283,6 +7304,14 @@ SOFTWARE.
     groupRow.hidden = groups.length < 2;
     syncChips(groupRow.querySelector('.us-contact-facets__chips'), groups);
 
+    const typeRow = state.strip.querySelector('[data-us-contact-facet="type"]');
+    if (typeRow) {
+      const types = wrapper && wrapper.classList.contains('us-contacts-type-filter')
+        ? tally(rows, 'type').sort(compareTypes) : [];
+      typeRow.hidden = types.length < 2;
+      syncChips(typeRow.querySelector('.us-contact-facets__chips'), types);
+    }
+
     let more = null;
     if (roleRow) {
       roleRow.hidden = roles.length < 2;
@@ -7307,6 +7336,7 @@ SOFTWARE.
       });
     };
     paint(groupRow, 'group');
+    if (typeRow) paint(typeRow, 'type');
     if (roleRow) {
       paint(roleRow, 'role');
       // The role overflow: the pressed role is always among the visible chips.
@@ -7406,9 +7436,479 @@ SOFTWARE.
 
   // A row refreshed from its API IQA (US-ROW-PATCH) may change only attributes.
   document.addEventListener('us:row-patched', schedule);
-  window.UnionSuiteContactFacets = Object.freeze({refresh: schedule, version: '1.0'});
+  window.UnionSuiteContactFacets = Object.freeze({refresh: schedule, compareTypes, version: '1.1'});
 })();
 /* US-CONTACT-FACETS:END */
+/* US-CONTACT-VIEWS:START — us-contacts-view-switch: a contacts tile list
+   that can be seen as cards or as a list, with a checklist of who to email
+   and a choice of order (owner, 7 December 2026; the agreement page's
+   Contacts, part of the us-agreement-contacts preset). One Query Template:
+   List is the same tile laid out as a row by the CSS
+   (us-contacts-view-list on the section).
+
+   In the panel heading, before the section's own actions:
+   - Cards / List, two joined icon buttons. Remembered in this browser.
+   - Select, an icon toggle. While it is on every contact has a tick box,
+     a press anywhere on a contact ticks it, and a line over the list counts
+     the ticked, with Select all (those the filters leave shown) and Clear.
+     Turning it off clears the ticks. Ticks stay through a filter, search,
+     order or view change. An action reads the ticked through
+     UnionSuiteContactViews.selection (agreements.email-contacts does).
+
+   In the filter strip (US-CONTACT-FACETS, behind the funnel), so only when
+   the list has more than four contacts:
+   - Order: "By group" (the IQA order, with group headings), "By type"
+     (a heading for each system type) or "A to Z" (one list by name). The
+     Lead is first within whatever comes first. Without group headings each
+     contact shows its group on its own line. Remembered in this browser.
+     By type and A to Z re-sort the results on the page, not the IQA; the
+     IQA order is kept and put back for By group.
+
+   UnionSuiteContactViews.leadChanged(tile) moves the crown to a tile and
+   slides it to the top of its group, after agreements.set-lead saves. */
+(function () {
+  'use strict';
+  if (window.UnionSuiteContactViews) return;
+
+  const SWITCH = 'us-contacts-view-switch';
+  const LIST = 'us-contacts-view-list';
+  const SELECTING = 'us-contacts--selecting';
+  const FLAT = 'us-contacts-ungrouped';
+  const BY_TYPE = 'us-contacts-by-type';
+  const VIEW_KEY = 'usContactsView';
+  const ORDER_KEY = 'usContactsOrder';
+  const VIEWS = [
+    ['cards', 'Cards', 'ti-layout-grid'],
+    ['list', 'List', 'ti-list']
+  ];
+  const ORDERS = [['group', 'By group'], ['type', 'By type'], ['name', 'A to Z']];
+  const BLANK_GROUP = 'No group';
+  const BLANK_TYPE = 'No type';
+  const SLIDE = {duration: 240, easing: 'cubic-bezier(.2, 0, 0, 1)'};
+
+  // Select state and the kept IQA order, by section.
+  const picks = new WeakMap();
+  const iqaOrders = new WeakMap();
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function icon(name) {
+    const node = el('i', 'ti ' + name);
+    node.setAttribute('aria-hidden', 'true');
+    return node;
+  }
+
+  function stored(key, allowed, fallback) {
+    try {
+      const value = localStorage.getItem(key);
+      return allowed.includes(value) ? value : fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function remember(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch (_) {}
+  }
+
+  function pickState(wrapper) {
+    if (!picks.has(wrapper)) picks.set(wrapper, {selecting: false, selected: new Set()});
+    return picks.get(wrapper);
+  }
+
+  const sectionsOf = set => [...set.children].filter(child => child.localName === 'section');
+  const showing = section => !section.hidden && !section.hasAttribute('data-us-query-search-hidden');
+  const tileIn = section => section.querySelector('.us-contact-tile');
+  // Not a contact waiting out its removal (agreements.remove-contact).
+  const tilesOf = wrapper => [...wrapper.querySelectorAll('.QueryTemplateSet > section:not([data-us-contact-removed]) .us-contact-tile')];
+  const shownTiles = wrapper => tilesOf(wrapper).filter(tile => showing(tile.closest('section')));
+  const ordinalOf = tile => (tile.getAttribute('data-us-contact-ordinal') || '').trim();
+  const isLead = tile => /^(true|1)$/i.test(tile?.getAttribute('data-us-contact-lead') || '');
+  const nameOf = tile => tile?.getAttribute('data-us-contact-name') || '';
+  const typeOf = tile => (tile?.getAttribute('data-us-contact-type') || '').trim();
+  const groupOf = tile => (tile?.getAttribute('data-us-contact-group') || '').trim() || BLANK_GROUP;
+  const orderOf = wrapper => wrapper.getAttribute('data-us-contacts-order') || 'group';
+
+  // ── Cards / List ────────────────────────────────────────────
+  function setView(wrapper, view) {
+    if (wrapper.classList.contains(LIST) !== (view === 'list')) wrapper.classList.toggle(LIST, view === 'list');
+    wrapper.querySelectorAll('.us-contacts-view__button').forEach(button => {
+      const pressed = String(button.dataset.view === view);
+      if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+    });
+  }
+
+  function buildSwitch() {
+    const switcher = el('div', 'us-contacts-view');
+    switcher.setAttribute('role', 'group');
+    switcher.setAttribute('aria-label', 'Contacts view');
+    VIEWS.forEach(([view, label, glyph]) => {
+      const button = el('button', 'us-contacts-view__button');
+      button.type = 'button';
+      button.dataset.view = view;
+      button.title = label + ' view';
+      button.append(icon(glyph), el('span', 'sr-only', label + ' view'));
+      switcher.append(button);
+    });
+    return switcher;
+  }
+
+  // ── Select ──────────────────────────────────────────────────
+  function buildPick() {
+    const pick = el('button', 'TextButton us-icon-button us-contacts-pick');
+    pick.type = 'button';
+    pick.setAttribute('aria-pressed', 'false');
+    pick.setAttribute('aria-label', 'Select contacts to email');
+    pick.title = 'Select contacts to email';
+    pick.append(icon('ti-checkbox'));
+    return pick;
+  }
+
+  // The line over the list: how many are ticked, Select all and Clear.
+  function buildScope() {
+    const note = el('p', 'us-contacts-pick__scope');
+    note.hidden = true;
+    const text = el('span');
+    text.setAttribute('aria-live', 'polite');
+    note.append(text);
+    [['all', 'Select all'], ['none', 'Clear']].forEach(([value, label]) => {
+      const button = el('button', 'us-contacts-pick__scope-action', label);
+      button.type = 'button';
+      button.dataset.usPick = value;
+      note.append(button);
+    });
+    return note;
+  }
+
+  // A tick box on each contact while Select is on, ticked from the
+  // selection. Rows replaced by a refresh get theirs again; a ticked
+  // ordinal no longer in the list leaves the selection.
+  function syncPick(wrapper) {
+    const state = pickState(wrapper);
+    const tiles = tilesOf(wrapper);
+    const present = new Set(tiles.map(ordinalOf));
+    state.selected.forEach(ordinal => { if (!present.has(ordinal)) state.selected.delete(ordinal); });
+    if (wrapper.classList.contains(SELECTING) !== state.selecting) wrapper.classList.toggle(SELECTING, state.selecting);
+    tiles.forEach(tile => {
+      let box = tile.querySelector(':scope > .us-contact-tile__check');
+      if (!state.selecting) {
+        if (box) box.remove();
+        return;
+      }
+      if (!box) {
+        box = el('input', 'us-contact-tile__check');
+        box.type = 'checkbox';
+        box.setAttribute('aria-label', 'Select ' + (nameOf(tile) || 'contact'));
+        tile.prepend(box);
+      }
+      const ticked = state.selected.has(ordinalOf(tile));
+      if (box.checked !== ticked) box.checked = ticked;
+    });
+
+    const pick = wrapper.querySelector('.us-contacts-pick');
+    if (pick && pick.getAttribute('aria-pressed') !== String(state.selecting)) {
+      pick.setAttribute('aria-pressed', String(state.selecting));
+    }
+    const note = wrapper.querySelector('.us-contacts-pick__scope');
+    if (!note) return;
+    if (note.hidden !== !state.selecting) note.hidden = !state.selecting;
+    const count = state.selected.size;
+    const text = count
+      ? count + ' of ' + tiles.length + ' selected · Email sends to ' + (count === 1 ? 'the one ticked' : 'those ticked')
+      : 'Tick who to email';
+    const line = note.querySelector('span');
+    if (line.textContent !== text) line.textContent = text;
+    const all = shownTiles(wrapper).every(tile => state.selected.has(ordinalOf(tile)));
+    const selectAll = note.querySelector('[data-us-pick="all"]');
+    const clear = note.querySelector('[data-us-pick="none"]');
+    if (selectAll.hidden !== all) selectAll.hidden = all;
+    if (clear.hidden !== !count) clear.hidden = !count;
+  }
+
+  // The heading controls and the line over the list. Placed only when out
+  // of place, so the observer below settles.
+  function dressHeading(wrapper) {
+    const heading = wrapper.querySelector(':scope > .panel > .panel-heading');
+    if (!heading) return;
+    let switcher = heading.querySelector('.us-contacts-view');
+    const fresh = !switcher;
+    if (fresh) switcher = buildSwitch();
+    // After the count, before the action buttons the theme adds: the
+    // switch, then the Select toggle.
+    const actions = heading.querySelector(':scope > .us-panel-actions');
+    const pick = heading.querySelector('.us-contacts-pick') || buildPick();
+    if (switcher.nextElementSibling !== pick || pick.nextElementSibling !== actions) {
+      heading.insertBefore(switcher, actions);
+      heading.insertBefore(pick, actions);
+    }
+    setView(wrapper, fresh ? stored(VIEW_KEY, ['cards', 'list'], 'cards') : (wrapper.classList.contains(LIST) ? 'list' : 'cards'));
+    const body = wrapper.querySelector(':scope > .panel > .panel-body-container > .panel-body');
+    const set = body && body.querySelector(':scope > .QueryTemplateSet');
+    if (set) {
+      const note = body.querySelector(':scope > .us-contacts-pick__scope') || buildScope();
+      if (note.nextElementSibling !== set) body.insertBefore(note, set);
+    }
+    syncPick(wrapper);
+  }
+
+  // ── Order ───────────────────────────────────────────────────
+  function compareTypes(one, two) {
+    const compare = window.UnionSuiteContactFacets && window.UnionSuiteContactFacets.compareTypes;
+    return compare ? compare(one, two) : one.localeCompare(two);
+  }
+
+  function byName(a, b) {
+    const one = tileIn(a);
+    const two = tileIn(b);
+    return isLead(two) - isLead(one) || nameOf(one).localeCompare(nameOf(two));
+  }
+
+  function byType(a, b) {
+    return compareTypes(typeOf(tileIn(a)), typeOf(tileIn(b))) || byName(a, b);
+  }
+
+  // By type: a heading over each type, with the count the filters leave.
+  // Not us-contact-group, which US-CONTACT-GROUPS owns.
+  function syncTypeHeadings(wrapper, set) {
+    const existing = [...set.querySelectorAll(':scope > .us-contacts-type-group')];
+    if (orderOf(wrapper) !== 'type') {
+      existing.forEach(heading => heading.remove());
+      return;
+    }
+    const runs = [];
+    sectionsOf(set).forEach(section => {
+      const type = typeOf(tileIn(section)) || BLANK_TYPE;
+      const last = runs[runs.length - 1];
+      if (last && last.type === type) last.sections.push(section);
+      else runs.push({type, sections: [section]});
+    });
+    const placed = existing.length === runs.length && runs.every((run, index) =>
+      existing[index].getAttribute('data-us-type-heading') === run.type &&
+      existing[index].nextElementSibling === run.sections[0]);
+    if (!placed) {
+      existing.forEach(heading => heading.remove());
+      runs.forEach(run => {
+        const heading = el('h3', 'us-contacts-type-group');
+        heading.setAttribute('data-us-type-heading', run.type);
+        heading.append(el('span', '', run.type), el('span', 'us-contact-group__count', ''));
+        run.sections[0].before(heading);
+      });
+    }
+    const headings = [...set.querySelectorAll(':scope > .us-contacts-type-group')];
+    runs.forEach((run, index) => {
+      const heading = headings[index];
+      const shown = run.sections.filter(showing).length;
+      const count = heading.querySelector('.us-contact-group__count');
+      if (count.textContent !== String(shown)) count.textContent = String(shown);
+      if (heading.hidden !== !shown) heading.hidden = !shown;
+    });
+  }
+
+  // Puts the results in the chosen order, only when they are not already.
+  function arrange(wrapper) {
+    const set = wrapper.querySelector('.QueryTemplateSet');
+    if (!set) return;
+    const order = orderOf(wrapper);
+    const now = sectionsOf(set);
+    const saved = iqaOrders.get(wrapper);
+    // The IQA order, with results that arrived since (a refresh) at the end.
+    const iqa = saved
+      ? [...saved.filter(section => section.parentElement === set), ...now.filter(section => !saved.includes(section))]
+      : now;
+    let wanted = null;
+    if (order !== 'group') {
+      iqaOrders.set(wrapper, iqa);
+      wanted = [...now].sort(order === 'type' ? byType : byName);
+    } else if (saved) {
+      iqaOrders.delete(wrapper);
+      wanted = iqa;
+    }
+    if (wanted && !wanted.every((section, index) => section === now[index])) {
+      wanted.forEach(section => set.append(section));
+    }
+    syncTypeHeadings(wrapper, set);
+  }
+
+  function setOrder(wrapper, order) {
+    if (orderOf(wrapper) !== order) wrapper.setAttribute('data-us-contacts-order', order);
+    if (wrapper.classList.contains(FLAT) !== (order !== 'group')) wrapper.classList.toggle(FLAT, order !== 'group');
+    if (wrapper.classList.contains(BY_TYPE) !== (order === 'type')) wrapper.classList.toggle(BY_TYPE, order === 'type');
+    wrapper.querySelectorAll('.us-contacts-order__chip').forEach(chip => {
+      const pressed = String(chip.dataset.usOrder === order);
+      if (chip.getAttribute('aria-pressed') !== pressed) chip.setAttribute('aria-pressed', pressed);
+    });
+    arrange(wrapper);
+  }
+
+  // A row of the filter strip, as US-CONTACT-FACETS builds its own. The
+  // chips are not us-contact-chip, which that script reads as filter values.
+  function buildOrder() {
+    const row = el('div', 'us-contact-facets__row us-contacts-order');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Order');
+    const chips = el('div', 'us-contact-facets__chips');
+    ORDERS.forEach(([order, text]) => {
+      const chip = el('button', 'us-contacts-order__chip', text);
+      chip.type = 'button';
+      chip.dataset.usOrder = order;
+      chips.append(chip);
+    });
+    row.append(el('span', 'us-contact-facets__label', 'Order'), chips);
+    return row;
+  }
+
+  function dressOrder(wrapper) {
+    const strip = wrapper.querySelector(':scope > .panel > .us-query-search-controls > .us-contact-facets--filter');
+    // No filter strip: too few contacts to filter or arrange.
+    if (!strip) {
+      if (orderOf(wrapper) !== 'group') setOrder(wrapper, 'group');
+      return;
+    }
+    const row = strip.querySelector(':scope > .us-contacts-order');
+    if (!row) {
+      strip.append(buildOrder());
+      setOrder(wrapper, stored(ORDER_KEY, ORDERS.map(([order]) => order), 'group'));
+    } else {
+      if (strip.lastElementChild !== row) strip.append(row);
+      arrange(wrapper);
+    }
+  }
+
+  // ── The Lead ────────────────────────────────────────────────
+  // The crown moves to this tile, which goes to the top of its group (in
+  // the kept IQA order too), each card sliding from where it was (FLIP).
+  // False when the tile is not in such a list, so the caller refreshes.
+  function leadChanged(tile) {
+    const section = tile && tile.closest('.QueryTemplateSet > section');
+    const set = section && section.parentElement;
+    const wrapper = set && set.closest('.' + SWITCH);
+    if (!wrapper) return false;
+    const group = groupOf(tile);
+    const saved = iqaOrders.get(wrapper);
+    const first = (saved || sectionsOf(set)).find(other => groupOf(tileIn(other)) === group);
+    const items = [...set.children];
+    const before = new Map(items.map(item => [item, item.getBoundingClientRect().top]));
+    set.querySelectorAll('.us-contact-tile[data-us-contact-lead]').forEach(other => other.setAttribute('data-us-contact-lead', 'false'));
+    tile.setAttribute('data-us-contact-lead', 'true');
+    if (saved) {
+      const kept = saved.filter(other => other !== section);
+      const at = kept.indexOf(first);
+      kept.splice(at < 0 ? 0 : at, 0, section);
+      iqaOrders.set(wrapper, kept);
+      arrange(wrapper);
+    } else if (first && first !== section) {
+      set.insertBefore(section, first);
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+    // The crown's arrival (CSS) plays while this attribute is on.
+    tile.setAttribute('data-us-lead-arrived', '');
+    setTimeout(() => tile.removeAttribute('data-us-lead-arrived'), SLIDE.duration + 200);
+    items.forEach(item => {
+      const shift = before.get(item) - item.getBoundingClientRect().top;
+      if (shift) item.animate([{transform: 'translateY(' + shift + 'px)'}, {transform: 'none'}], SLIDE);
+    });
+    return true;
+  }
+
+  // ── For actions ─────────────────────────────────────────────
+  function wrapperOf(node) {
+    return node && node.closest ? node.closest('.' + SWITCH) : null;
+  }
+
+  // The ticked ordinals in list order while Select is on; null when it is
+  // off (or the node is not in such a section), so the action sends as it
+  // would without a checklist.
+  function selection(node) {
+    const wrapper = wrapperOf(node);
+    const state = wrapper && picks.get(wrapper);
+    if (!state || !state.selecting) return null;
+    return tilesOf(wrapper).map(ordinalOf).filter(ordinal => state.selected.has(ordinal));
+  }
+
+  // Draws the eye to the line over the list: nothing is ticked.
+  function nudge(node) {
+    const note = wrapperOf(node)?.querySelector('.us-contacts-pick__scope');
+    if (!note) return;
+    note.removeAttribute('data-us-nudge');
+    void note.offsetWidth;
+    note.setAttribute('data-us-nudge', '');
+  }
+
+  // ── Events ──────────────────────────────────────────────────
+  document.addEventListener('click', event => {
+    const wrapper = wrapperOf(event.target);
+    if (!wrapper) return;
+
+    const view = event.target.closest('.us-contacts-view__button');
+    if (view) {
+      setView(wrapper, view.dataset.view);
+      remember(VIEW_KEY, view.dataset.view);
+      return;
+    }
+    const order = event.target.closest('.us-contacts-order__chip');
+    if (order) {
+      setOrder(wrapper, order.dataset.usOrder);
+      remember(ORDER_KEY, order.dataset.usOrder);
+      return;
+    }
+
+    const state = pickState(wrapper);
+    if (event.target.closest('.us-contacts-pick')) {
+      state.selecting = !state.selecting;
+      if (!state.selecting) state.selected.clear();
+    } else if (event.target.closest('.us-contacts-pick__scope-action')) {
+      if (event.target.closest('[data-us-pick="all"]')) shownTiles(wrapper).forEach(tile => state.selected.add(ordinalOf(tile)));
+      else state.selected.clear();
+    } else {
+      // A press anywhere on a contact, but not on its links and buttons.
+      const tile = state.selecting && event.target.closest('.us-contact-tile');
+      if (!tile || event.target.closest('a, button, input')) return;
+      const ordinal = ordinalOf(tile);
+      if (state.selected.has(ordinal)) state.selected.delete(ordinal);
+      else state.selected.add(ordinal);
+    }
+    syncPick(wrapper);
+  });
+
+  document.addEventListener('change', event => {
+    const box = event.target.closest && event.target.closest('.us-contact-tile__check');
+    const wrapper = box && wrapperOf(box);
+    if (!wrapper) return;
+    const state = pickState(wrapper);
+    const ordinal = ordinalOf(box.closest('.us-contact-tile'));
+    if (box.checked) state.selected.add(ordinal);
+    else state.selected.delete(ordinal);
+    syncPick(wrapper);
+  });
+
+  function dress() {
+    document.querySelectorAll('.' + SWITCH).forEach(wrapper => {
+      if (wrapper.closest('.us-report-no-styling')) return;
+      dressHeading(wrapper);
+      dressOrder(wrapper);
+    });
+  }
+
+  // Every write above is made only when something differs, so a pass that
+  // changes nothing ends the observer's run.
+  new MutationObserver(dress).observe(document.documentElement, {
+    subtree: true, childList: true,
+    attributes: true, attributeFilter: ['class', 'hidden', 'data-us-query-search-hidden']
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', dress);
+  else dress();
+  document.addEventListener('us:row-patched', dress);
+
+  window.UnionSuiteContactViews = Object.freeze({selection, nudge, leadChanged, version: '1.0'});
+})();
+/* US-CONTACT-VIEWS:END */
 
 /* US-TERMS:START — agreement terms and clauses as expandable rows (us-terms,
    the us-agreement-terms preset; decided 4 October 2026). Three parts, all

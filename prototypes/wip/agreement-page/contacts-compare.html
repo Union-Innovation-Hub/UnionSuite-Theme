@@ -21,6 +21,15 @@
      class (us-agreement-contacts, contacts-preset.candidate.js, which loads
      before the theme script),
      templates/Agreement-Contacts-Grouped-Tiles-Query-Template.html.
+  8. List and preview: the case page's Parties section (us-parties) on the
+     contacts, C10 us-agreement-contacts-preview,
+     templates/Agreement-Contacts-Preview-Query-Template.html.
+  9. Cards or list: option 7 with a Cards / List switch in the heading, C11
+     us-contacts-view-switch, with Select (C12) and the Lead crown (C13),
+     templates/Agreement-Contacts-Switch-Query-Template.html: the option 7
+     tile plus the crown, laid out as rows in List view.
+  Options 8 and 9 use contacts-views.candidate.css and .js (the script loads
+  before the theme script, as the option 7 preset does).
   The sample rows carry the IQA columns option 7 needs (ContactId,
   ContactUrl, ContactIsLead, ContactGroupOrder, ContactGroupTone) and are
   sorted as the shared Contacts IQA would sort them: group order, Lead
@@ -48,6 +57,7 @@
   <link rel="stylesheet" href="theme-candidate.css">
   <link rel="stylesheet" href="contacts-options.candidate.css">
   <link rel="stylesheet" href="contacts-directory.candidate.css">
+  <link rel="stylesheet" href="contacts-views.candidate.css">
   <style>
     /* Comparison page layout only. */
     body.cc-page {
@@ -153,6 +163,8 @@
     <a href="#cc-directory-title">5</a>
     <a href="#cc-tiles-directory-title">6</a>
     <a href="#cc-grouped-title">7</a>
+    <a href="#cc-preview-title">8</a>
+    <a href="#cc-switch-title">9</a>
   </nav>
   <label>Contacts
     <select id="cc-count">
@@ -230,6 +242,24 @@
     <div class="ContentItemContainer"><div class="us-agreement-contacts"><div class="panel">
       <div class="panel-heading Distinguish"><h2 class="panel-title">Contacts</h2></div>
       <div class="panel-body-container"><div class="panel-body"><div class="QueryTemplateSet" id="cc-grouped"></div></div></div>
+    </div></div></div>
+  </section>
+
+  <section class="cc-option" aria-labelledby="cc-preview-title">
+    <h2 id="cc-preview-title">8. List and preview (us-agreement-contacts-preview)</h2>
+    <p>The case page's Parties section on the agreement's contacts. A short row per contact on the left: avatar in the group colour, name, role · type, and the group as a badge. Press one to see their card on the right: name (crown for the Lead), role, group and type, Edit contact and View profile, then email and phone. The Lead is chosen first. Search and the send button sit over the list, with a line saying who the email goes to. Below 800px of panel the card moves under the list. Everything comes from the list's own row, so the IQA is option 7's.</p>
+    <div class="ContentItemContainer"><div class="us-agreement-contacts-preview"><div class="panel">
+      <div class="panel-heading Distinguish"><h2 class="panel-title">Contacts</h2></div>
+      <div class="panel-body-container"><div class="panel-body"><div class="QueryTemplateSet" id="cc-preview"></div></div></div>
+    </div></div></div>
+  </section>
+
+  <section class="cc-option" aria-labelledby="cc-switch-title">
+    <h2 id="cc-switch-title">9. Cards or list (us-contacts-view-switch)</h2>
+    <p>Option 7 with a switch in the heading, as the IQA designer's Relations heading has Tree / List. Cards is option 7 as it is. List is the same contacts one per row, in columns that line up: avatar, name, role · type, email, phone, edit. Group headings, the group filter, the search, the count and the send button work the same in both. The choice is remembered in this browser. The tick-box button beside the switch is Select: it puts a tick box on every contact, and a line over the list counts the ticked, with Select all and Clear. Press anywhere on a contact to tick it. Email contacts is then meant to send to exactly the ticked; that part is still to wire into the theme's action. The crown: the Lead has a solid amber crown; every other Staff contact has a faint crown button, Make lead, which moves the crown to them and takes them to the top of their group (on this page only; the save is not built). Members and Externals have none. Behind the funnel, under the group chips: Type chips (Staff, Member, External) that filter as the group chips do and combine with them; and Order, which is By group, By type (a heading for each type) or A to Z (one list by name, no headings), the Lead first. Without group headings each contact shows its group. The search sits level with the first row of chips, with its hint under it. One template (option 7's tile plus the crown), so nothing changes in the IQA.</p>
+    <div class="ContentItemContainer"><div class="us-agreement-contacts us-contacts-view-switch"><div class="panel">
+      <div class="panel-heading Distinguish"><h2 class="panel-title">Contacts</h2></div>
+      <div class="panel-body-container"><div class="panel-body"><div class="QueryTemplateSet" id="cc-switch"></div></div></div>
     </div></div></div>
   </section>
 
@@ -333,7 +363,9 @@
       ['cc-tiles', 'Agreement-Contacts-Tiles-Query-Template.html'],
       ['cc-directory', 'Agreement-Contacts-Directory-Query-Template.html'],
       ['cc-tiles-directory', 'Agreement-Contacts-Tiles-Directory-Query-Template.html'],
-      ['cc-grouped', 'Agreement-Contacts-Grouped-Tiles-Query-Template.html']
+      ['cc-grouped', 'Agreement-Contacts-Grouped-Tiles-Query-Template.html'],
+      ['cc-preview', 'Agreement-Contacts-Preview-Query-Template.html'],
+      ['cc-switch', 'Agreement-Contacts-Grouped-Tiles-Query-Template.html']
     ];
     for (const [id, name] of options) {
       const markup = await template(name);
@@ -427,11 +459,11 @@
      (the agreement definitions supply the pencil). Without AgreementID and
      AgreementNum in the URL the edit actions stay disabled, which is fine
      for a layout comparison. -->
-<!-- The option 7 preset expands before the theme sets up search and actions. -->
+<!-- The option 7, 8 and 9 presets expand before the theme sets up search and actions. -->
 <script src="contacts-preset.candidate.js"></script>
+<script src="contacts-views.candidate.js"></script>
 <script src="../../../Theme/UnionSuite/zUnionSuite.js"></script>
 <script src="../../../Theme/UnionSuite/Scripts/ActionDefinitions.js"></script>
-<script src="agreement-actions.candidate.js"></script>
 <script src="../../../Theme/UnionSuite-Client/Actions.js"></script>
 <script src="theme-candidate.js"></script>
 <script src="contacts-options.candidate.js"></script>

@@ -1,44 +1,52 @@
 <!-- Agreement tasks · Query Template Display on the Tasks IQA
-     ("Query Template - Manage Agreement - Tasks").
-     The compact task row (US-TASK-ROWS 1.2, owner, 19 October 2026): the
-     guide's Tasks-Compact-Query-Template.html with the agreement's save and
-     pencil, so the homepage, agreement and case lists are one row. Title,
-     then the date, assignee and tags; the High Priority badge, a details
-     button (when the task has a note) and the pencil on the title line.
+     ($/_i4u_/Core/CA/v2/Query Template - Manage Agreement - Tasks).
+     The case page's Tasks, with the agreement's save and actions (owner,
+     7 December 2026: the shared sections work as the case's): the compact
+     task row (US-TASK-ROWS 1.2, the guide's Tasks-Compact-Query-Template.html),
+     so the homepage, agreement and case lists are one row. Title, then the
+     date, assignee and tags; the High Priority badge, a details button (when
+     the task has a note) and the pencil on the title line.
      iPart CSS class: us-agreement-tasks (add us-panel-fill when it shares a row)
        Section preset in zUnionSuite.js, standing in for
        us-query-template us-query-search us-task-completed-filter us-task-progress us-list-scroll us-action-agreements-add-task
-     Native title: Tasks. Display in cards / columns: unchecked. Header blank.
-     Footer: blank. The theme adds the card footer with the results line
-     (us-task-progress). Rows per page: 30. No results: "No tasks for this agreement."
+       Add task opens a composer in the panel (US-INLINE-COMPOSER), as the
+       case's does: one line and an optional due date, saved through CloudToolz
+       /ca/quick-add/task (proposed), the new task sliding in at the end of
+       the outstanding ones. Its More options, and the banner's Add task
+       (us-action-agreements-add-task-form), open the full form.
+     Native title: Tasks. Display in cards / columns: unchecked. Header/Footer blank.
+     The theme adds the card footer with the results line (us-task-progress).
+     Rows per page: 30. No results (paste as HTML):
+       <div class="us-placeholder us-placeholder--compact"><span class="us-placeholder__icon" aria-hidden="true"><i class="ti ti-checklist"></i></span><h3>No tasks yet</h3><p>Add the first step for this agreement.</p><button type="button" class="us-action-agreements-add-task"></button></div>
 
-     Columns: the task lists' shared names (owner, 19 October 2026: one set
-     for the homepage, agreement and case IQAs; renaming the current columns
-     is in TODO.md), except the assignee (owner, 20 October 2026: case and
-     agreement tasks are assigned to a staff member to action, so
-     AssignedToName and AssignedToID, not the homepage's MemberName and
-     MemberId). Current column in brackets.
-     TaskOrdinal (required)  the task note's ordinal; saves and opens it (Ordinal)
-     TaskTitle (required)    task title (Note)
-     IsCompleted             true when actioned, false otherwise (TAskCheckCSS "done")
+     IQA: one list of outstanding and actioned tasks, filtered on
+     AgreementOrdinal = @url:AgreementNum, with no sort (as the case's Case
+     Tasks: created order, so a task added in the composer lands last; the
+     current sort on Deadline goes). The theme's completed filter hides the
+     actioned ones. The columns are the task lists' shared names, the same as
+     Query Template - Manage Case - Case Tasks; each one's expression is in
+     Tasks-IQA-Build.md.
+     TaskOrdinal (required)  the task note's ordinal, as text; saves and opens it
+     TaskTitle (required)    the task's Title; the Note when it has none
+     IsCompleted (required)  'true' when actioned, otherwise 'false'
      DueState                overdue, today, soon or none; only overdue colours
-                             the date (TaskStatusCSS)
+                             the date
      TaskDateLabel           long-form date with the state in words, as the
                              homepage: "Overdue 28 September 2026", "Due today",
                              "Due 14 October 2026", "Actioned 3 October 2026";
-                             blank for none (Deadline + OverdueText)
+                             blank for none
      DueLabel                the due label to restore if a completed row is
-                             reopened; usually TaskDateLabel (new)
+                             reopened: TaskDateLabel without the Actioned case
      AssignedToName          the staff member assigned to action it,
-                             "Unassigned" when blank (AssignedTo)
-     AssignedToID            their party ID, as text; blank when unassigned.
-                             The theme shows "Personal Task" when it is the
-                             signed-in user's (new)
-     TaskNote                the task's note, plain text; the details button
-                             opens it under the row; blank, no button (new)
+                             "Unassigned" when blank
+     AssignedToID            their party ID; blank when unassigned. The theme
+                             shows "Personal Task" when it is the signed-in
+                             user's
+     TaskNote                the task's details, plain text; the details button
+                             opens them under the row; blank, no button
      TaskTags                tags from the task tag list, comma-separated;
-                             blank for none (new)
-     PriorityBadge           "High Priority" or blank (unchanged)
+                             '' until agreement tasks have tags
+     PriorityBadge           "High Priority" or blank
 
      Ticking the box plays the theme's completion effect and saves through
      CloudToolz /ca/complete-task (data-us-task-save="agreements.item-status").

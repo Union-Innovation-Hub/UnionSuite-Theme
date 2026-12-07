@@ -339,15 +339,85 @@
   popup('agreements.add-contact', 'Add contact', 'plus',
     ({context}) => page('/Agreements_ManageContacts', {AgreementID: context.agreementId}),
     'Manage contacts', refreshList('us-action-agreements-add-contact'));
-  popup('agreements.add-meeting', 'Add meeting', 'plus',
-    ({context}) => page('/Agreements_CreateMeeting', {AgreementID: context.agreementId, AgreementOrdinal: context.agreementNum}),
-    'Schedule meeting', refreshList('us-action-agreements-add-meeting'), formWidth);
-  // The agreement task form once its page is set (UnionSuiteTaskForms);
-  // until then the Add Note form's task type.
-  popup('agreements.add-task', 'Add task', 'plus',
-    args => window.UnionSuiteTaskForms?.href('agreement', {ModuleID: args.context.agreementId, ModuleOrdinal: args.context.agreementNum}) ||
-      addNoteForm('task')(args),
+  // Composers (US-INLINE-COMPOSER), as the case page's adds (owner,
+  // 7 December 2026: the agreement's shared sections work as the case's).
+  // The add button opens a composer in its own section and KEY-form is the
+  // full form: the composer's More options, and the banner's Actions item.
+  // A page without US-INLINE-COMPOSER answers false, and the add stays the
+  // popup it was.
+  function composer(key, spec) {
+    const composers = window.UnionSuiteComposers;
+    if (!composers?.define) return false;
+    composers.define(key, {context: {agreementId, agreementNum, userId}, recordKey: ['agreementId'], owner: 'UnionSuite', source: 'ActionDefinitions.js:' + key, ...spec});
+    return true;
+  }
+
+  // A quick add's answer: the new record's {Ordinal}.
+  async function quickAdd(path, body) {
+    const response = await cloudToolz(path, {method: 'POST', body: JSON.stringify(body)});
+    return response.json().catch(() => ({}));
+  }
+
+  // Tasks: the case page's Add task. One line and an optional due date; it
+  // stays open for the next one, and the new task lands at the end of the
+  // outstanding ones. More options is the agreement task form once its page
+  // is set (UnionSuiteTaskForms); until then the Add Note form's task type.
+  // The save is CloudToolz /ca/quick-add/task, the cases flow
+  // /cases/quick-add/task for an agreement: it answers {Ordinal}.
+  const addTaskForm = args => window.UnionSuiteTaskForms?.href('agreement', {ModuleID: args.context.agreementId, ModuleOrdinal: args.context.agreementNum}) ||
+    addNoteForm('task')(args);
+  composer('agreements.add-task', {
+    label: 'Add task',
+    form: {href: addTaskForm, title: 'Add task'},
+    // A task is a note with follow-up, so the Notes list gains it too.
+    lists: () => ['us-action-agreements-add-task', 'us-action-agreements-add-note'],
+    arrive: 'bottom',
+    // In a timeline a task shows as its note.
+    feed: ['note'],
+    composer: {
+      kind: 'task', label: 'New task', save: 'Save task', keepOpen: true,
+      main: {type: 'text', name: 'Task', label: 'Task', placeholder: 'What needs doing…', required: 'Write the task first.'},
+      fields: [{type: 'date', name: 'DueDate', label: 'Due Date', showLabel: true}],
+      submit: (values, context) => quickAdd('/ca/quick-add/task', {AgreementID: context.agreementId, AgreementNum: context.agreementNum, Task: values.Task, DueDate: values.DueDate}),
+      saved: 'Task added.', failed: 'The task could not be added. Try again.'
+    }
+  }) || popup('agreements.add-task', 'Add task', 'plus', addTaskForm,
     'Add task', refreshList('us-action-agreements-add-task'), formWidth);
+
+  // Meetings: the case page's Add meeting. A title, the date, and an
+  // optional start time and location; the type, matter and attendees are
+  // More options (the Schedule meeting form). The new meeting takes its
+  // place by date. The save is CloudToolz /ca/quick-add/meeting, the cases
+  // flow /cases/quick-add/meeting for an agreement: it answers {Ordinal}.
+  const addMeetingForm = ({context}) => page('/Agreements_CreateMeeting', {AgreementID: context.agreementId, AgreementOrdinal: context.agreementNum});
+  const localToday = () => {
+    const now = new Date();
+    return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+  };
+  composer('agreements.add-meeting', {
+    label: 'Add meeting',
+    form: {href: addMeetingForm, title: 'Schedule meeting'},
+    lists: () => ['us-action-agreements-add-meeting'],
+    arrive: {field: 'Date', attribute: 'data-us-meeting-date', order: 'ascending'},
+    composer: {
+      kind: 'meeting', label: 'New meeting', save: 'Save meeting',
+      main: {type: 'text', name: 'Title', label: 'Meeting title', placeholder: 'Meeting title…', required: 'Give the meeting a title.'},
+      fields: [
+        {type: 'date', name: 'Date', label: 'Meeting date', required: 'Choose the meeting date.'},
+        {type: 'time', name: 'Time', label: 'Start time'},
+        {type: 'text', name: 'Location', label: 'Location', placeholder: 'Location', width: 'grow'}
+      ],
+      // A past date is usually a slip, but past meetings are recorded too.
+      confirm: values => values.Date && values.Date < localToday()
+        ? 'That date has passed. Save the meeting anyway?' : null,
+      // DateTime is the two together for the meeting's datetime column:
+      // local time with no offset, and midnight when no start time is given.
+      submit: (values, context) => quickAdd('/ca/quick-add/meeting', {AgreementID: context.agreementId, AgreementNum: context.agreementNum, Title: values.Title, Date: values.Date,
+        Time: values.Time, DateTime: values.Date + 'T' + (values.Time || '00:00').slice(0, 5) + ':00', Location: values.Location}),
+      saved: 'Meeting saved.', failed: 'The meeting could not be saved. Try again.'
+    }
+  }) || popup('agreements.add-meeting', 'Add meeting', 'plus', addMeetingForm,
+    'Schedule meeting', refreshList('us-action-agreements-add-meeting'), formWidth);
   popup('agreements.add-milestone', 'Add milestone', 'plus',
     addNoteForm('milestone'),
     'Add milestone', refreshList('us-action-agreements-add-milestone'), formWidth);
@@ -465,18 +535,63 @@
     action: {type: 'function', recordKey: ['agreementId'],
       // Read the rows when the button is pressed, not when it is drawn: the
       // filters change without the action being checked again.
-      run: ({context, wrapper}) => {
+      run: ({context, wrapper, trigger}) => {
         const {total, shown} = contactOrdinals(wrapper);
         if (!total) throw new Error('This agreement has no contacts to email.');
+        // The section's checklist (US-CONTACT-VIEWS; owner, 7 December
+        // 2026): while Select is on the email goes to the ticked contacts,
+        // shown or not, and never to the whole agreement.
+        const views = window.UnionSuiteContactViews;
+        const ticked = views?.selection(trigger) ?? views?.selection(wrapper) ?? null;
+        if (ticked && !ticked.length) {
+          views.nudge(trigger);
+          views.nudge(wrapper);
+          throw new Error('Tick who to email, or turn Select off to email the contacts shown.');
+        }
         // Every row filtered out: nothing on screen to email, and a blank
         // Ordinal would mean the whole agreement.
-        if (!shown.length) throw new Error('No contacts are shown to email. Clear the filter and try again.');
-        const ordinals = shown.length < total ? shown : [];
+        if (!ticked && !shown.length) throw new Error('No contacts are shown to email. Clear the filter and try again.');
+        const ordinals = ticked || (shown.length < total ? shown : []);
+        // The send leaves the page: the button's paper plane takes off
+        // until the browser goes, as the case's Email parties does
+        // (data-us-sending; US-SENDING in zUnionSuite.css; owner,
+        // 8 December 2026). The cases section clears it on pageshow, so
+        // Back does not return to a flying plane.
+        const plane = trigger?.querySelector?.('.ti')?.parentElement;
+        if (plane) plane.dataset.usSending = '';
         location.assign(sendPage(emailContacts, context, 'Staff', [
           {Item1: emailContacts.ordinalFilter, Item2: ordinals.map(ordinal => '"' + ordinal + '"').join(',')},
           {Item1: emailContacts.agreementFilter, Item2: String(context.agreementNum)}
         ]));
       }}
+  });
+
+  // The crown on a Staff contact that is not the Lead (owner, 7 December
+  // 2026), as the case team's cards have (cases.set-lead-staff): makes that
+  // person the agreement's lead staff member. CloudToolz
+  // POST /ca/quick-update/set-lead-staff sets the agreement's StaffLeadID
+  // (flow CA: Quick Update - Set Lead Staff, built by
+  // prototypes/wip/agreement-page/flows/build-flows.cjs). The body carries
+  // the person's iMIS ID (StaffID, from the tile's data-us-contact-id) and
+  // the contact row's ordinal. The crown then moves on the page and the
+  // tile slides to the top of its group (US-CONTACT-VIEWS), and the
+  // banner's Lead staff fact reloads.
+  define('agreements.set-lead', {
+    presentation: {label: 'Make lead', icon: 'ti-crown', default: 'button', row: 'icon', menu: 'menu-item'},
+    context: {agreementId, agreementNum, ordinal: rowOrdinal,
+      staffId: {from: 'closest', selector: '[data-us-contact-id]', attribute: 'data-us-contact-id', required: true,
+        validate: value => /^[A-Za-z0-9_-]+$/.test(String(value)) || 'Invalid staff ID.'}},
+    action: {type: 'function', recordKey: ['agreementId', 'ordinal'],
+      run: ({context}) => quickAdd('/ca/quick-update/set-lead-staff', {
+        AgreementID: context.agreementId, AgreementNum: context.agreementNum,
+        StaffID: context.staffId, ContactOrdinal: context.ordinal
+      }),
+      refresh: {when: 'success', run: env => {
+        window.UnionSuiteBannerFacts?.reload?.();
+        const tile = env.trigger?.closest('.us-contact-tile');
+        if (!window.UnionSuiteContactViews?.leadChanged(tile)) return env.refresh.originReport();
+      }},
+      successMessage: 'Lead staff updated.'}
   });
 
   // Email members (owner, 6 October 2026): every member the agreement
@@ -775,13 +890,21 @@
   }
 
   // The agreement's milestones in their new order (US-MILESTONE-ORDER;
-  // owner, 7 October 2026), each with its Sequence, 1 for the first. The
-  // Milestones IQA sorts on Sequence. Proposed endpoint: not built yet.
+  // owner, 7 October 2026), each with its SortOrder, 1 for the first. The
+  // flow (CA: Quick Update - Reorder Milestones; owner, 8 December 2026)
+  // checks the agreement as the other quick updates do and writes each
+  // milestone's SortOrder in iMIS and CloudToolz. Until the notes table
+  // gains a field for it, that is the note's CaseOrdinal, which an
+  // agreement's notes do not use; the Milestones IQA sorts on it.
   function saveMilestoneOrder(ordinals) {
-    const agreementId = new URLSearchParams(location.search).get('AgreementID') || '';
-    return cloudToolz('/ca/reorder-milestones', {
+    const page = new URLSearchParams(location.search);
+    return cloudToolz('/ca/quick-update/reorder-milestones', {
       method: 'POST',
-      body: JSON.stringify({AgreementID: agreementId, Milestones: ordinals.map((Ordinal, index) => ({Ordinal, Sequence: index + 1}))})
+      body: JSON.stringify({
+        AgreementID: page.get('AgreementID') || '',
+        AgreementNum: page.get('AgreementNum') || '',
+        Milestones: ordinals.map((ordinal, index) => ({Ordinal: Number(ordinal), SortOrder: index + 1}))
+      })
     });
   }
 
@@ -2071,9 +2194,10 @@
   }
 })();
 
-/* Remove from case: staff (C43) and parties.
+/* Remove from case: staff (C43) and parties; and Remove from agreement:
+   contacts.
 
-   One engine, two kinds. Styles: the Remove from case rules in
+   One engine, three kinds. Styles: the Remove from case rules in
    US-CONTACT-TILES and US-CASE-PARTIES (zUnionSuite.css), which both kinds
    share (us-staff-remove, us-staff-undo).
 
@@ -2150,7 +2274,26 @@
      POST /cases/quick-update/remove-party {CaseID, CaseNum, ContactID,
        PartyOrdinal}: refuses the primary party, removes the case contact
        row and logs "Party removed". Then the list re-renders, and so does
-       the Overview's member card ("Also on this case"). */
+       the Overview's member card ("Also on this case").
+
+   agreements.remove-contact (owner, 8 December 2026: the Case team's
+   remove, "with the warning and undo function", on the agreement's
+   contacts): the trash icon after a contact tile's pencil
+   (us-agreement-contacts). The wording says "agreement" (a kind's noun).
+   - The check is the tile's own refresh IQA, API - Manage Agreement -
+     Contacts Single (AgreementNum, Ordinal): no row, the contact is no
+     longer on the agreement (2c); ContactIsLead true, the card asks first
+     with one amber warning, that the agreement will have no lead (2b).
+     Anyone else goes with Undo (2a). A failed check asks, and warns about
+     the lead from the tile as it was drawn.
+   - The contact waiting out its Undo is hidden and marked
+     data-us-contact-removed, so the contact filters (US-CONTACT-FACETS)
+     leave it hidden and out of their counts.
+   - The save is POST /ca/quick-update/remove-contact {AgreementID,
+     AgreementNum, ContactID, ContactOrdinal} (flow CA: Quick Update -
+     Remove Contact): removes the contact row, blanks the agreement's
+     StaffLeadID when it was this person, and logs both. Then the list
+     re-renders and the banner's Lead staff fact reloads. */
 (function () {
   'use strict';
   const actions = window.UnionSuiteActions;
@@ -2194,15 +2337,17 @@
 
   // ── The check ───────────────────────────────────────────────
 
-  // An IQA's rows for this case, as it is now.
-  async function caseRows(query, caseNumber) {
-    const params = new URLSearchParams({QueryName: query, CaseNum: String(caseNumber), offset: '0', limit: '200'});
+  // An IQA's rows for this record, as it is now.
+  async function queryRows(query, filters) {
+    const params = new URLSearchParams({QueryName: query, ...filters, offset: '0', limit: '200'});
     const token = document.querySelector('input[name="__RequestVerificationToken"], input#__RequestVerificationToken')?.value;
     const response = await fetch('/api/query?' + params, {credentials: 'same-origin',
       headers: {Accept: 'application/json', ...(token ? {RequestVerificationToken: token} : {})}});
     if (!response.ok) throw new Error('HTTP ' + response.status);
     return (await response.json())?.Items?.$values || [];
   }
+
+  const caseRows = (query, caseNumber) => queryRows(query, {CaseNum: String(caseNumber)});
 
   // The case's staff as they are now (STAFF_CHECK).
   async function staffNow(caseNumber) {
@@ -2322,7 +2467,10 @@
     return line;
   }
 
-  const notOnCase = who => question(strong => [strong, ' no longer on this case. It was changed somewhere else.'], who);
+  // A kind's record, in words: "case" unless it says otherwise.
+  const nounOf = kind => kind.noun || 'case';
+
+  const notOnCase = (who, noun = 'case') => question(strong => [strong, ' no longer on this ' + noun + '. It was changed somewhere else.'], who);
 
   // ── Removal with Undo (2a) ──────────────────────────────────
 
@@ -2443,9 +2591,9 @@
       waiting.delete(key);
       entry.line.remove();
       showItem(kind, kind.item(ordinal) || entry.item)?.focus({preventScroll: true});
-      say(name + ' is back on the case.');
+      say(name + ' is back on the ' + nounOf(kind) + '.');
     };
-    const line = entry.line = undoLine(name, 'Removed from the case', {label: 'Undo', run: undo});
+    const line = entry.line = undoLine(name, 'Removed from the ' + nounOf(kind), {label: 'Undo', run: undo});
 
     // The countdown pauses while the pointer is on the line or someone
     // moves focus into it, and starts again in full once neither holds it.
@@ -2471,7 +2619,7 @@
     if (entry.state !== 'waiting') return;
     (kind.item(ordinal) || item).after(line);
     openLine(line);
-    say(name + ' removed from the case. Undo is available for a few seconds.');
+    say(name + ' removed from the ' + nounOf(kind) + '. Undo is available for a few seconds.');
     run();
     // Focus would otherwise fall to the page: Undo is the next thing to do.
     // Placing it there is the theme's move, not the user's, so it doesn't
@@ -2494,13 +2642,15 @@
       const response = await save(kind, entry.env.context, {keepalive});
       if (response && response.ok === false) throw new Error('HTTP ' + response.status);
       waiting.delete(key);
-      if (keepalive) return;
+      // A save sent as the page was hidden (keepalive) finishes the same
+      // way: the user may only have switched tabs, and comes back to this
+      // page. Stopping here left the line in the list for good (owner,
+      // 8 December 2026).
       await kind.afterSave(entry.env);
       closeLine(line);
     } catch (error) {
       waiting.delete(key);
       console.error('[' + kind.key + '] The removal could not be saved:', error);
-      if (keepalive) return;
       // The card comes back, with the line under it saying why.
       const current = kind.item(ordinal) || entry.item;
       showItem(kind, current);
@@ -2508,7 +2658,7 @@
         {label: 'Dismiss', run: () => closeLine(failed)}, 'error');
       line.remove();
       current.after(failed);
-      say(entry.name + " couldn't be removed from the case. Try again.");
+      say(entry.name + " couldn't be removed from the " + nounOf(kind) + '. Try again.');
     }
   }
 
@@ -2561,7 +2711,7 @@
         return false;
       }
       const lines = [
-        question(strong => ['Remove ', strong, ' from this case?'], found.who || name),
+        question(strong => ['Remove ', strong, ' from this ' + nounOf(kind) + '?'], found.who || name),
         ...(found.alert ? [alertBlock(found.alert)] : []),
         ...(found.warnings.length ? [warningBlock(found.warnings)] : [])
       ];
@@ -2581,7 +2731,7 @@
       source: 'ActionDefinitions.js:' + kind.key,
       presentation: kind.presentation,
       context: kind.context,
-      action: {type: 'function', recordKey: ['caseId', 'ordinal'],
+      action: {type: 'function', recordKey: kind.recordKey || ['caseId', 'ordinal'],
         confirm: env => press(kind, env),
         // A confirmed question saves now; its warnings were the second look.
         run: async ({context}) => {
@@ -2592,7 +2742,7 @@
           if (item) await hideItem(kind, item);
         },
         refresh: {when: 'success', run: env => kind.afterSave(env)},
-        successMessage: 'Removed from the case.'}
+        successMessage: 'Removed from the ' + nounOf(kind) + '.'}
     });
   }
 
@@ -2630,6 +2780,67 @@
         console.warn('[cases.remove-staff] The staff check failed:', error.message);
         const lead = isTrue(card.getAttribute('data-us-contact-lead'));
         return {who, alert: self ? SELF_UNCHECKED : null, warnings: [...(lead ? [LEAD(name, self)] : []), UNCHECKED]};
+      }
+    }
+  });
+
+  // ── Agreement contacts ──────────────────────────────────────
+
+  const CONTACT_CHECK = '$/_i4u_/Core/CA/v2/API - Manage Agreement - Contacts Single';
+  const REMOVED = 'data-us-contact-removed';
+  const contactTile = ordinal => document.querySelector('.us-agreement-contacts .us-contact-tile[data-us-contact-ordinal="' + CSS.escape(ordinal) + '"]');
+  const NO_LEAD = (name, self) => (self ? "You're" : name + ' is') + ' the lead staff member. The agreement will have no lead until ' +
+    (self ? 'someone else is made lead.' : 'you make someone else lead.');
+  const CONTACT_UNCHECKED = "The agreement's contacts couldn't be checked just now. If this is the lead staff member, " +
+    'the agreement will have no lead until you make someone else lead.';
+
+  define({
+    key: 'agreements.remove-contact',
+    endpoint: '/ca/quick-update/remove-contact',
+    noun: 'agreement',
+    recordKey: ['agreementId', 'ordinal'],
+    presentation: {label: 'Remove from agreement', icon: 'trash', default: 'button', row: 'icon', menu: 'menu-item'},
+    context: {
+      agreementId: {from: 'query', parameter: 'AgreementID', required: true, validate: value => /^[A-Za-z0-9_-]+$/.test(String(value)) || 'Invalid agreement ID.'},
+      agreementNum: {from: 'query', parameter: 'AgreementNum', required: true, validate: value => /^\d+$/.test(String(value)) || 'Invalid agreement number.'},
+      ordinal: rowOrdinal,
+      contactId: {from: 'closest', selector: '[data-us-contact-id]', attribute: 'data-us-contact-id', required: true,
+        validate: value => /^[A-Za-z0-9_-]+$/.test(String(value)) || 'Invalid contact ID.'}},
+    body: context => ({AgreementID: context.agreementId, AgreementNum: context.agreementNum, ContactID: context.contactId, ContactOrdinal: context.ordinal}),
+    confirmText: 'Remove this contact from the agreement?',
+    // The card asked on is the contact's tile; the question goes at its foot.
+    card: trigger => trigger?.closest('.us-contact-tile'),
+    controls: '.us-contact-tile__actions > :is(button, a)',
+    place: (card, box) => card.append(box),
+    name: card => card.getAttribute('data-us-contact-name') || 'this person',
+    item: ordinal => sectionOf(contactTile(ordinal)),
+    // Waiting out its Undo: the contact filters leave it hidden and uncounted.
+    hidden: item => {
+      item.setAttribute(REMOVED, '');
+      window.UnionSuiteContactFacets?.refresh?.();
+    },
+    shown: item => {
+      item.removeAttribute(REMOVED);
+      window.UnionSuiteContactFacets?.refresh?.();
+      return item.querySelector('.us-action-agreements-remove-contact');
+    },
+    afterSave: env => {
+      window.UnionSuiteBannerFacts?.reload?.();
+      return env.refresh.originReport();
+    },
+    assess: async ({env, card, name, ordinal}) => {
+      const me = signedInId();
+      const self = !!me && me === String(card.getAttribute('data-us-contact-id') || '');
+      const who = self ? 'yourself' : name;
+      try {
+        const rows = await queryRows(CONTACT_CHECK, {AgreementNum: String(env.context.agreementNum), Ordinal: ordinal});
+        const row = rows.find(entry => text(column(entry, 'Ordinal')) === ordinal) || (rows.length === 1 ? rows[0] : null);
+        if (!row) return {notice: notOnCase(self ? 'You are' : name + ' is', 'agreement')};
+        return {who, alert: null, warnings: isTrue(column(row, 'ContactIsLead')) ? [NO_LEAD(name, self)] : []};
+      } catch (error) {
+        console.warn('[agreements.remove-contact] The contact check failed:', error.message);
+        const lead = isTrue(card.getAttribute('data-us-contact-lead'));
+        return {who, alert: null, warnings: [lead ? NO_LEAD(name, self) : CONTACT_UNCHECKED]};
       }
     }
   });

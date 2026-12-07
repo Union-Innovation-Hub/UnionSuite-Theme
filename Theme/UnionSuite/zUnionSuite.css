@@ -22178,14 +22178,52 @@ input[id$="_Address"][aria-invalid="true"] {
     color 120ms;
 }
 
-.us-ob-row:is(.selected, :focus-within) .us-ob-actions > button {
+/* Open page in new tab, on a content page's row in the content designer:
+   a link before Copy path, drawn and revealed as that button is. */
+.us-ob-row--open > td {
+  padding-right: 76px;
+}
+
+.us-ob-actions > a.us-ob-open {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font-size: 17px;
+  text-decoration: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 150ms cubic-bezier(.2, 0, 0, 1),
+    visibility 0s linear 150ms,
+    background-color 120ms;
+}
+
+.us-ob-actions > a.us-ob-open:hover {
+  background: rgb(255 255 255 / 15%);
+  color: inherit;
+  text-decoration: none;
+}
+
+.us-ob-actions > a.us-ob-open:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.us-ob-row:is(.selected, :focus-within) .us-ob-actions > :is(button, a) {
   opacity: 1;
   visibility: visible;
   transition-delay: 0s;
 }
 
 @media (min-width: 951px) {
-  .us-ob-row:hover .us-ob-actions > button {
+  .us-ob-row:hover .us-ob-actions > :is(button, a) {
     opacity: 1;
     visibility: visible;
     transition-delay: 0s;
@@ -22284,6 +22322,11 @@ input[id$="_Address"][aria-invalid="true"] {
 .us-ob-address-tools > button.us-copy > .us-copy-label {
   inset-inline-start: calc(100% + 38px);
   inset-inline-end: auto;
+}
+
+/* Clear of Open page in new tab, which sits before the row's copy button. */
+.us-ob-row--open .us-ob-actions > button.us-copy > .us-copy-label {
+  inset-inline-end: calc(100% + 36px);
 }
 
 /* The pane above the folder tree. */
@@ -22476,9 +22519,18 @@ input[id$="_Address"][aria-invalid="true"] {
     vertical-align: middle;
   }
 
-  .us-ob-actions > button.us-copy {
+  .us-ob-actions > button.us-copy,
+  .us-ob-actions > a.us-ob-open {
     width: 44px;
     height: 44px;
+  }
+
+  .us-ob-row--open > td {
+    padding-right: 102px;
+  }
+
+  .us-ob-row--open .us-ob-actions > button.us-copy > .us-copy-label {
+    inset-inline-end: calc(100% + 50px);
   }
 
   .us-ob-address-tools {
@@ -22508,6 +22560,7 @@ input[id$="_Address"][aria-invalid="true"] {
 
 @media (prefers-reduced-motion: reduce) {
   .us-ob-actions > button,
+  .us-ob-actions > a,
   .us-ob-address-star,
   .us-ob-bookmarks__toggle,
   .us-ob-bookmarks__chevron,
@@ -24644,6 +24697,597 @@ input[id$="_Address"][aria-invalid="true"] {
   color: color-mix(in srgb, var(--us-avatar-hue) 72%, var(--text-strong));
 }
 
+/* ── us-contacts-view-switch (US-CONTACT-VIEWS; owner, 7 December 2026) ──
+   Grouped contact tiles that can be seen as cards or as a list, with a
+   checklist of who to email, a choice of order, and the Lead's crown.
+   Part of the us-agreement-contacts preset. Promoted from the agreement
+   page's contacts review (option 9), 7 December 2026.
+
+   The Cards / List switch in the panel heading: two joined icon buttons;
+   the pressed one is filled. */
+
+.us-contacts-view:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: var(--space-3);
+}
+
+.us-contacts-view__button:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 16px;
+  cursor: pointer;
+  transition:
+    background-color 150ms cubic-bezier(.2, 0, 0, 1),
+    color 150ms cubic-bezier(.2, 0, 0, 1);
+}
+
+.us-contacts-view__button:first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.us-contacts-view__button + .us-contacts-view__button {
+  margin-inline-start: -1px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.us-contacts-view__button:hover:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  background: var(--bg-subtle);
+  color: var(--text-strong);
+}
+
+.us-contacts-view__button[aria-pressed="true"]:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  position: relative;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface));
+  color: var(--accent);
+}
+
+.us-contacts-view__button:focus-visible {
+  position: relative;
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 950px) {
+  .us-contacts-view__button:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* List view: the same tile, laid out as one row per contact. Columns
+   are shares of the row, so they line up down the list: avatar, name,
+   role · type, email, phone, edit. Group headings stay as they are. */
+
+.us-contacts-view-list .panel-body:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  container: us-contacts-list / inline-size;
+}
+
+.us-contacts-view-list.us-contacts-tiles .QueryTemplateSet:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.us-contacts-view-list.us-contacts-grouped .us-contact-tile--card:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 2.4fr) auto;
+  grid-template-areas: "avatar name meta reach actions";
+  grid-template-rows: auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: 6px 4px 6px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.us-contacts-view-list.us-contacts-grouped .us-contact-tile--card:hover:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  background: var(--bg-subtle);
+  box-shadow: none;
+}
+
+.us-contacts-view-list.us-contacts-grouped .us-contact-tile--card .us-contact-tile__meta--inline:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  align-self: center;
+}
+
+.us-contacts-view-list.us-contacts-grouped .us-contact-tile--card .us-contact-tile__reach:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: center;
+  align-self: center;
+  margin: 0;
+}
+
+.us-contacts-view-list.us-contacts-grouped .us-contact-tile--card .us-contact-tile__actions:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  align-self: center;
+  margin: -4px 0;
+}
+
+/* A narrow panel: the role line and the contact details go under the name. */
+@container us-contacts-list (max-width: 619.98px) {
+  .us-contacts-view-list.us-contacts-grouped .us-contact-tile--card:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "avatar name actions"
+      "avatar meta actions"
+      "avatar reach reach";
+    align-items: start;
+  }
+
+  .us-contacts-view-list.us-contacts-grouped .us-contact-tile--card .us-contact-tile__reach:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 4px;
+  }
+}
+
+/* ── Select who to email ─────────────────────────────────────────
+   The Select toggle beside the view switch, a tick box on every contact
+   while it is on, and the line over the list that counts the ticked. */
+
+.us-contacts-pick:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  flex: none;
+  margin-inline-start: var(--space-2);
+  font-size: 18px;
+}
+
+/* Pressed: the icon button keeps a tint and a border while Select is on. */
+.panel-heading .us-contacts-pick[aria-pressed="true"] {
+  --button-bg: color-mix(in srgb, var(--accent) 12%, var(--bg-surface));
+  border-color: var(--accent);
+}
+
+.us-contacts-pick__scope:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-3);
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.us-contacts-pick__scope[hidden] {
+  display: none;
+}
+
+/* A send with nothing ticked: the line says what to do, flashing once in
+   the danger colour. */
+.us-contacts-pick__scope[data-us-nudge] > span {
+  animation: us-contacts-pick-nudge 900ms cubic-bezier(.2, 0, 0, 1) both;
+}
+
+@keyframes us-contacts-pick-nudge {
+  from {
+    color: var(--danger);
+  }
+
+  to {
+    color: var(--text-muted);
+  }
+}
+
+.us-contacts-pick__scope-action {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-link);
+  font: inherit;
+  font-weight: var(--fw-semi);
+  cursor: pointer;
+}
+
+.us-contacts-pick__scope-action[hidden] {
+  display: none;
+}
+
+.us-contacts-pick__scope-action:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* A press anywhere on a contact ticks it. */
+.us-contacts--selecting .us-contact-tile {
+  cursor: pointer;
+}
+
+/* As specific as the theme's checkbox rule (input[type="checkbox"]),
+   which would otherwise hold it at 18px. Cards: the box takes the pencil's
+   corner, and the pencil waits until Select is off. */
+.us-contact-tile > input.us-contact-tile__check {
+  grid-area: actions;
+  align-self: start;
+  justify-self: end;
+  width: 22px;
+  height: 22px;
+  margin: 0 2px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  animation: us-contact-check-in 200ms cubic-bezier(.2, 0, 0, 1) both;
+}
+
+@keyframes us-contact-check-in {
+  from {
+    opacity: 0;
+    transform: scale(.8);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.us-contacts--selecting:not(.us-contacts-view-list).us-contacts-grouped .us-contact-tile--card .us-contact-tile__actions:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: none;
+}
+
+/* A ticked contact: the accent on a card's border, and a tint. */
+.us-contacts--selecting.us-contacts-grouped .us-contact-tile--card:has(> .us-contact-tile__check:checked):not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-surface));
+}
+
+/* List: the box leads the row and the pencil stays. Turning Select on,
+   the row's content slides right to make room and the box slides in from
+   the left (owner, 7 December 2026), as the case page's party cards do.
+   The box sits over the row's start, out of the grid, so the columns keep
+   lining up while they move. */
+.us-contacts-view-list.us-contacts-grouped .us-contact-tile--card:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  position: relative;
+  transition:
+    padding-inline-start 220ms cubic-bezier(.2, 0, 0, 1),
+    background-color 150ms cubic-bezier(.2, 0, 0, 1);
+}
+
+.us-contacts--selecting.us-contacts-view-list.us-contacts-grouped .us-contact-tile--card:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  padding-inline-start: 42px;
+}
+
+.us-contacts-view-list .us-contact-tile > input.us-contact-tile__check {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  /* Out of the grid: an area would become its containing block. */
+  grid-area: auto;
+  align-self: auto;
+  justify-self: auto;
+  margin: 0;
+  transform: translateY(-50%);
+  animation: us-contact-check-slide 220ms cubic-bezier(.2, 0, 0, 1) both;
+}
+
+@keyframes us-contact-check-slide {
+  from {
+    opacity: 0;
+    transform: translate(-16px, -50%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(-50%);
+  }
+}
+
+/* A narrow panel stacks the row; the box stays level with the name. */
+@container us-contacts-list (max-width: 619.98px) {
+  .us-contacts-view-list .us-contact-tile > input.us-contact-tile__check {
+    top: 16px;
+    transform: none;
+    animation-name: us-contact-check-slide-stacked;
+  }
+}
+
+@keyframes us-contact-check-slide-stacked {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── Type and Order, behind the funnel ───────────────────────────
+   Two more rows in the filter strip, under the group chips: Type
+   (us-contacts-type-filter: chips filtering by system type) and Order (By
+   group, By type, A to Z). The Order chips look like us-contact-chip but
+   are not that class, which US-CONTACT-FACETS reads as filter values. */
+
+.us-contact-facets--filter > [data-us-contact-facet="type"]:not(:where(.us-report-no-styling, .us-report-no-styling *)),
+.us-contacts-order:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  margin-top: 6px;
+}
+
+/* The filter area's layout with room (owner, 7 December 2026): the three
+   chip rows on the left; on the right the search field, level with the
+   first row, and its hint straight under it, since the hint is about the
+   search and not the chips. The suggestions open between the two. */
+@container us-contacts-panel (min-width: 760px) {
+  .us-contacts-view-switch.us-contacts-group-filter > .panel > .us-query-search-controls:has(> .us-contact-facets--filter):not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    grid-template-areas:
+      "chips search"
+      "chips suggest"
+      "chips hint";
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+  }
+
+  .us-contacts-view-switch.us-contacts-group-filter .us-query-search-controls > .us-query-search-hint:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    margin-top: 6px;
+  }
+}
+
+/* A wide panel (owner, 8 December 2026): the Group and Type chips share
+   one row, Type after Group, and Order keeps a line of its own under
+   them. When the two do not fit beside the search field, Type wraps back
+   under Group. */
+@container us-contacts-panel (min-width: 1100px) {
+  .us-contacts-view-switch.us-contacts-group-filter .us-query-search-controls > .us-contact-facets--filter:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px var(--space-5);
+  }
+
+  .us-contacts-view-switch .us-contact-facets--filter > .us-contact-facets__row:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    margin-top: 0;
+  }
+
+  .us-contacts-view-switch .us-contact-facets--filter > .us-contacts-order:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    flex: 0 0 100%;
+  }
+}
+
+/* By type: a heading over each type, as the group headings look, without
+   the colour dot (a type has no colour). */
+.us-contacts-type-group:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--space-2) 0 0;
+  padding: 4px 2px 6px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font: var(--fw-semi) var(--fs-xs)/1.4 var(--font-ui);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.us-contacts-type-group:first-child {
+  margin-top: 0;
+}
+
+.us-contacts-type-group[hidden] {
+  display: none;
+}
+
+/* A pressed type leaves one type on screen, so its heading steps aside,
+   as the group headings do for a pressed group. */
+.us-contacts-view-switch:has([data-us-contact-facet="type"] .us-contact-chip[aria-pressed="true"]) .us-contacts-type-group {
+  display: none;
+}
+
+.us-contacts-order__chip:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 24px;
+  margin: 0;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-base);
+  font: var(--fw-medium) var(--fs-xs)/1 var(--font-ui);
+  cursor: pointer;
+  transition: border-color .12s, background-color .12s, color .12s;
+}
+
+.us-contacts-order__chip:hover:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle, var(--bg-sunken));
+  color: var(--text-strong);
+}
+
+.us-contacts-order__chip[aria-pressed="true"]:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  border-color: var(--text-link);
+  background: color-mix(in srgb, var(--text-link) 14%, var(--bg-surface));
+  color: var(--text-strong);
+}
+
+.us-contacts-order__chip:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 950px) {
+  .us-contacts-order__chip:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    height: 44px;
+    padding: 0 14px;
+  }
+}
+
+/* By type and A to Z: no group headings, and each contact says its group
+   itself (the theme leaves the group off a card while group headings are
+   in the list). */
+.us-contacts-ungrouped .QueryTemplateSet > .us-contact-group:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: none;
+}
+
+.us-contacts-ungrouped.us-contacts-grouped .QueryTemplateSet .us-contact-tile__meta--inline .us-contact-tile__group:not(:empty) {
+  display: inline;
+}
+
+/* List rows then carry role · group · type, so that column gets more of
+   the row. */
+@container us-contacts-list (min-width: 620px) {
+  .us-contacts-ungrouped.us-contacts-view-list.us-contacts-grouped .us-contact-tile--card:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 2.1fr) auto;
+  }
+}
+
+/* ── The Lead crown ──────────────────────────────────────────────
+   As on the Case team cards (us-case-staff): the Lead's crown is a solid
+   amber mark; every other Staff contact's is the quiet Make lead button
+   (agreements.set-lead), which brightens on hover. Anyone else has
+   neither, but the space is kept so the List columns line up. The crown
+   badge on the Lead's avatar is left off, so the Lead has one crown; a
+   template from before the crown (no us-contact-tile__crown) keeps it. */
+
+.us-contacts-view-switch :is([data-us-contact-lead="true" i], [data-us-contact-lead="1"]):has(.us-contact-tile__crown) .us-avatar::after {
+  content: none;
+}
+
+.us-contacts-view-switch .us-contact-tile__actions:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  gap: 2px;
+}
+
+/* Cards: us-contacts-grouped runs the role line under its one pencil.
+   With the crown beside it the buttons are wider and sat over that line
+   (owner, 7 December 2026), so here they take both rows beside the name
+   and the role line wraps before them. */
+.us-contacts-view-switch:not(.us-contacts-view-list).us-contacts-grouped .us-contact-tile--card:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  grid-template-areas:
+    "avatar name actions"
+    "avatar meta actions"
+    "reach reach reach";
+}
+
+.us-contacts-view-switch:not(.us-contacts-view-list).us-contacts-grouped .us-contact-tile--card .us-contact-tile__actions:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  align-self: start;
+  margin: -4px -4px 0 0;
+}
+
+.us-contact-tile__crown:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 4px;
+  border-radius: 50%;
+  background: var(--warning-bg);
+  color: var(--warning-fill);
+  font-size: 17px;
+}
+
+.us-contact-tile:is([data-us-contact-lead="true" i], [data-us-contact-lead="1"]) .us-contact-tile__crown:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  display: inline-grid;
+}
+
+:root .us-contact-tile .us-contact-tile__make-lead {
+  color: var(--text-faint);
+  transition: color 150ms cubic-bezier(.2, 0, 0, 1);
+}
+
+:root .us-contact-tile .us-contact-tile__make-lead:is(:hover, :focus-visible) {
+  color: var(--warning-fill);
+}
+
+/* The Lead shows the mark in place of the button. */
+:root .us-contact-tile:is([data-us-contact-lead="true" i], [data-us-contact-lead="1"]) .us-contact-tile__make-lead {
+  display: none;
+}
+
+/* Only Staff can be made the Lead. The button keeps its space. */
+:root .us-contact-tile:not([data-us-contact-type="staff" i]) .us-contact-tile__make-lead {
+  visibility: hidden;
+}
+
+/* While Select is on, a press ticks a contact; it must not change the Lead. */
+:root .us-contacts--selecting .us-contact-tile .us-contact-tile__make-lead {
+  visibility: hidden;
+}
+
+/* The new Lead's crown pops in while the card slides to the top of its
+   group (data-us-lead-arrived, set by US-CONTACT-VIEWS). */
+[data-us-lead-arrived] .us-contact-tile__crown {
+  animation: us-contact-crown-in 240ms cubic-bezier(.2, 0, 0, 1) both;
+}
+
+@keyframes us-contact-crown-in {
+  from {
+    opacity: 0;
+    transform: scale(.6) rotate(-12deg);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-us-lead-arrived] .us-contact-tile__crown,
+  .us-contact-tile > input.us-contact-tile__check,
+  .us-contacts-view-list .us-contact-tile > input.us-contact-tile__check,
+  .us-contacts-pick__scope[data-us-nudge] > span {
+    animation: none;
+  }
+
+  .us-contacts-view-list.us-contacts-grouped .us-contact-tile--card:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+    transition: none;
+  }
+}
+
+/* ── Remove from agreement (agreements.remove-contact; owner, 8 December
+   2026) ── The trash icon after a contact's pencil, as the Case team's
+   Remove from case: grey until hover or focus. With nothing to warn about
+   the contact goes at once and the Undo line (us-staff-undo, below) takes
+   its place; the Lead's tile asks on itself first (us-staff-remove). */
+:root .us-contacts-view-switch .us-contact-tile .us-action-agreements-remove-contact {
+  color: var(--text-faint);
+  transition: color 150ms cubic-bezier(.2, 0, 0, 1);
+}
+
+:root .us-contacts-view-switch .us-contact-tile .us-action-agreements-remove-contact:is(:hover, :focus-visible) {
+  color: var(--danger);
+}
+
+/* While Select is on, a press ticks a contact; it must not remove one. */
+:root .us-contacts--selecting .us-contact-tile .us-action-agreements-remove-contact {
+  visibility: hidden;
+}
+
+/* While the check runs, the icon shows the theme's busy spinner. Once the
+   tile asks, its icon stays an icon, in the danger colour. */
+.us-contacts-view-switch [data-us-staff-removing] .us-command.us-icon-button[data-us-command-state="busy"] > :is(.ti, svg) {
+  display: inline-block;
+  color: var(--danger);
+}
+
+.us-contacts-view-switch [data-us-staff-removing] .us-command.us-icon-button[data-us-command-state="busy"]::before {
+  content: none;
+}
+
+/* The contact being asked about: its outline takes a hint of danger, and
+   its other controls wait (the script sets inert). */
+.us-contacts-view-switch.us-contacts-grouped .us-contact-tile--card[data-us-staff-removing]:not(:where(.us-report-no-styling, .us-report-no-styling *)) {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+}
+
+.us-contacts-view-switch [data-us-staff-removing] .us-contact-tile__actions > [inert] {
+  opacity: .4;
+}
+
+/* The question takes a row of its own under the contact, in either view. */
+.us-contacts-view-switch .us-contact-tile > .us-staff-remove {
+  grid-column: 1 / -1;
+}
+
+.us-contacts-view-switch.us-contacts-view-list .us-contact-tile > .us-staff-remove {
+  margin: var(--space-2) 0 var(--space-1);
+  padding: var(--space-2) 0 0;
+}
+
 /* us-case-staff (the case team, owner, 8 October 2026). Promoted from the
    case page candidates, 20 October 2026. One card per row: the team sits in
    the Overview's narrow side column, where the 230px tracks would
@@ -24851,7 +25495,7 @@ input[id$="_Address"][aria-invalid="true"] {
    name, "Removed from the case" and Undo. The bar along its foot runs down
    while the removal waits, and stops while the pointer or the user's
    focus holds it. Once saved, the list reloads without the person. */
-:is(.us-case-staff, .us-parties) .us-staff-undo {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo {
   position: relative;
   display: flex;
   align-items: center;
@@ -24866,18 +25510,18 @@ input[id$="_Address"][aria-invalid="true"] {
   font: var(--fs-sm)/1.4 var(--font-ui);
 }
 
-:is(.us-case-staff, .us-parties) .us-staff-undo > .ti {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo > .ti {
   flex: none;
   font-size: 18px;
 }
 
-:is(.us-case-staff, .us-parties) .us-staff-undo__text {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo__text {
   display: grid;
   flex: 1 1 auto;
   min-width: 0;
 }
 
-:is(.us-case-staff, .us-parties) .us-staff-undo__name {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo__name {
   overflow: hidden;
   color: var(--text-base);
   font-weight: var(--fw-medium);
@@ -24885,11 +25529,11 @@ input[id$="_Address"][aria-invalid="true"] {
   white-space: nowrap;
 }
 
-:is(.us-case-staff, .us-parties) .us-staff-undo__status {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo__status {
   font-size: var(--fs-xs);
 }
 
-:is(.us-case-staff, .us-parties) .us-staff-undo__button {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo__button {
   flex: none;
   padding: 4px 10px;
   border: 1px solid var(--border);
@@ -24900,16 +25544,16 @@ input[id$="_Address"][aria-invalid="true"] {
   cursor: pointer;
 }
 
-:is(.us-case-staff, .us-parties) .us-staff-undo__button:is(:hover, :focus-visible) {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo__button:is(:hover, :focus-visible) {
   border-color: currentColor;
 }
 
 /* Saving: Undo has gone by, so it steps back until the list reloads. */
-:is(.us-case-staff, .us-parties) .us-staff-undo[data-saving] .us-staff-undo__button {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo[data-saving] .us-staff-undo__button {
   visibility: hidden;
 }
 
-:is(.us-case-staff, .us-parties) .us-staff-undo__timer {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo__timer {
   position: absolute;
   right: 0;
   bottom: 0;
@@ -24920,12 +25564,27 @@ input[id$="_Address"][aria-invalid="true"] {
   animation: us-staff-undo-countdown var(--us-staff-undo-ms, 4000ms) linear forwards;
 }
 
-:is(.us-case-staff, .us-parties) .us-staff-undo[data-held] .us-staff-undo__timer {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo[data-held] .us-staff-undo__timer {
   animation-play-state: paused;
 }
 
-:is(.us-case-staff, .us-parties) .us-staff-undo[data-saving] .us-staff-undo__timer {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo[data-saving] .us-staff-undo__timer {
   display: none;
+}
+
+/* In the contacts Cards view the line takes the removed contact's own
+   place in the grid, one card wide and as tall as its row, where the
+   grid's other non-contact children span the whole row (owner,
+   8 December 2026). */
+.us-contacts-view-switch:not(.us-contacts-view-list) .QueryTemplateSet > .us-staff-undo {
+  grid-column: auto;
+}
+
+/* In the contacts List view the line is a row like the others, not a card. */
+.us-contacts-view-switch.us-contacts-view-list .us-staff-undo {
+  min-height: 48px;
+  border-width: 0 0 1px;
+  border-radius: 0;
 }
 
 @keyframes us-staff-undo-countdown {
@@ -24936,13 +25595,13 @@ input[id$="_Address"][aria-invalid="true"] {
 
 /* A save that failed after the wait: the card is back, and this, under
    it, says why. */
-:is(.us-case-staff, .us-parties) .us-staff-undo--error {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo--error {
   border-style: solid;
   border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
   background: color-mix(in srgb, var(--danger) 6%, var(--bg-surface));
 }
 
-:is(.us-case-staff, .us-parties) .us-staff-undo--error > .ti {
+:is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo--error > .ti {
   color: var(--danger);
 }
 
@@ -24964,7 +25623,7 @@ input[id$="_Address"][aria-invalid="true"] {
     animation: none;
   }
 
-  :is(.us-case-staff, .us-parties) .us-staff-undo__timer {
+  :is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo__timer {
     display: none;
   }
 }
@@ -24976,7 +25635,7 @@ input[id$="_Address"][aria-invalid="true"] {
     min-height: 44px;
   }
 
-  :is(.us-case-staff, .us-parties) .us-staff-undo__button {
+  :is(.us-case-staff, .us-parties, .us-contacts-view-switch) .us-staff-undo__button {
     min-height: 44px;
     padding-inline: 16px;
   }

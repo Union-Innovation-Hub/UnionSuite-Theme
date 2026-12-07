@@ -10,7 +10,10 @@
      data-us-task-summary></span></div> is harmless and stays hidden.
      (as on Tasks: us-task-progress shows "x upcoming" in the heading and
      keeps the footer summary for screen readers only).
-     Rows per page: 30. No results: "No meetings scheduled."
+     Rows per page: 30. No results (paste as HTML):
+       <div class="us-placeholder us-placeholder--compact"><span class="us-placeholder__icon" aria-hidden="true"><i class="ti ti-calendar-plus"></i></span><h3>No meetings</h3><p>Schedule one for this agreement.</p><button type="button" class="us-action-agreements-add-meeting"></button></div>
+     Add meeting opens a composer in the panel (agreements.add-meeting);
+     the banner's Add meeting is the full form (agreements.add-meeting-form).
 
      Fields (aliases from the current template):
      Ordinal (required)      meeting ordinal; the pencil (agreements.edit-meeting)
@@ -20,21 +23,38 @@
                              and hidden until "Show past meetings"
      Date-Month (required)   short month (Aug)
      Date-Day (required)     day of month (4)
-     MeetingType (required)  first half of the title (General, Hearing …)
-     Matter (required)       second half of the title (EADispute …)
+     MeetingTitle (required) the meeting's Title, or "MeetingType – Matter"
+                             when it has none, as the case Meetings IQA
+                             (owner, 7 December 2026: the shared sections
+                             work as the case's). A meeting added in the
+                             panel (the Add meeting composer) has a title
+                             and the type General; Title is a new column on
+                             i4u_UT_CA_Meetings (the Schedule meeting
+                             form sets none). A custom SQL expression,
+                             with the Meetings IQA's own business object
+                             alias in place of [Meetings]:
+                               CASE
+                                 WHEN ISNULL([Meetings].[Title], '') = ''
+                                 THEN CONCAT_WS(' – ',
+                                   NULLIF([Meetings].[MeetingType], ''),
+                                   NULLIF([Meetings].[Matter], ''))
+                                 ELSE [Meetings].[Title]
+                               END
+     MeetingType, Matter     searched only, so a titled meeting is still
+                             found by them; may be blank
      Date-Time               time text; blank hides it
      Location                location or link text; blank hides it
 
      No Upcoming badge (owner, 3 October 2026): the list shows upcoming
      meetings by default, so the tag said nothing. The IQA's MeetingBadge
      column is no longer used and can be dropped. -->
-<div class="us-meeting" data-us-meeting-date="{#query.Date-ISO}" data-us-search="{#query.MeetingType} {#query.Matter} {#query.Location}">
+<div class="us-meeting" data-us-meeting-date="{#query.Date-ISO}" data-us-search="{#query.MeetingTitle} {#query.MeetingType} {#query.Matter} {#query.Location}">
   <span class="us-meeting__tile" aria-hidden="true">
     <span class="us-meeting__month">{#query.Date-Month}</span>
     <span class="us-meeting__day">{#query.Date-Day}</span>
   </span>
   <span class="us-meeting__copy">
-    <span class="us-meeting__title">{#query.MeetingType} – {#query.Matter}</span>
+    <span class="us-meeting__title">{#query.MeetingTitle}</span>
     <span class="us-meeting__meta">
       <span>{#query.Date-Time}</span>
       <span>{#query.Location}</span>

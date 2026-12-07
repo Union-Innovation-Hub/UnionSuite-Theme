@@ -12,6 +12,11 @@
  * copy button (US-COPY). It copies the item's full path, such as
  * $/_i4u_/Core/Cases/Case List, and never opens the IQA, page or document.
  *
+ * In the content designer, a content page's row also gets Open page in new
+ * tab, before Copy path: a link to the page itself, such as
+ * <website>/_i4u_/Core/Cases/Manage-Case.aspx, so the page can be seen
+ * without opening its editor first.
+ *
  * The address row gets the same for the open folder, after Go: Copy path
  * (the address box flashes) and a bookmark star, as a web browser's address
  * bar has. The back, forward and up icons on the left move between folders;
@@ -107,7 +112,18 @@
 
   const forRoot = (list, root) => list.filter(item => rootOf(item.p) === root);
 
-  const core = Object.freeze({ joinPath, nameOf, parentOf, rootOf, parseBookmarks, serialise, titleOf, toggleIn, renameIn, forRoot });
+  // A content page's own address: the page Manage-Case in @/_i4u_/Core is
+  // <website>/_i4u_/Core/Manage-Case.aspx. Only the content tree (@) holds
+  // pages; anything else has no address.
+  function pageUrl(folder, name, websiteRoot) {
+    const leaf = String(name || '').trim();
+    const parts = String(folder || '').trim().replace(/\/+$/, '').split('/');
+    if (parts.shift() !== '@' || !leaf) return '';
+    const base = String(websiteRoot || '/').replace(/\/*$/, '/');
+    return base + parts.concat(leaf + '.aspx').map(encodeURIComponent).join('/');
+  }
+
+  const core = Object.freeze({ joinPath, nameOf, parentOf, rootOf, parseBookmarks, serialise, titleOf, toggleIn, renameIn, forRoot, pageUrl });
   if (typeof module === 'object' && module.exports) module.exports = core;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (window.UnionSuiteFolderBookmarks) return;
@@ -115,6 +131,7 @@
   const ON_PAGE = /\/AsiCommon\/Controls\/IQA\/Default\.aspx$|\/ContentManagement\/ContentDesigner\.aspx$|\/AsiCommon\/Controls\/BSA\/DocumentBrowser\.aspx$/i.test(location.pathname);
   if (!ON_PAGE) return;
   const ON_IQA_BROWSER = /\/AsiCommon\/Controls\/IQA\/Default\.aspx$/i.test(location.pathname);
+  const ON_CONTENT_DESIGNER = /\/ContentManagement\/ContentDesigner\.aspx$/i.test(location.pathname);
 
   /* ===========================================================================
    * Small helpers
@@ -379,7 +396,7 @@
   }
 
   /* ===========================================================================
-   * Copy path on the list rows
+   * Copy path, and Open page in new tab, on the list rows
    * ======================================================================== */
   function actionGroup(row) {
     const cell = row.cells[0];
@@ -420,13 +437,47 @@
     return button;
   }
 
+  // A content page, not a folder: its document type is CON. A list without
+  // type codes falls back to "not a container".
+  function isPageRow(row) {
+    const type = row.getAttribute('data-documenttypecode');
+    return type ? type.toUpperCase() === 'CON' : row.getAttribute('data-iscontainer') === 'false';
+  }
+
+  // A real link, so Ctrl-click, middle-click and Copy link address work.
+  function rowOpenLink(row) {
+    const link = element('a', 'us-ob-open');
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.title = 'Open page in new tab';
+    link.setAttribute('aria-label', 'Open ' + rowName(row) + ' in a new tab');
+    link.append(icon('ti-external-link'));
+    shield(link);
+    return link;
+  }
+
   function paintRows() {
+    const folder = ON_CONTENT_DESIGNER ? currentFolder() : '';
+    const websiteRoot = ON_CONTENT_DESIGNER ? clientContext().websiteRoot : '';
     document.querySelectorAll('tr.ObjectBrowserContentItem').forEach(row => {
       if (!GUID.test(row.id)) return;
       const group = actionGroup(row);
-      if (!group || group.querySelector(':scope > .us-ob-copy')) return;
-      const copy = rowCopyButton(row);
-      if (copy) group.prepend(copy);
+      if (!group) return;
+      if (!group.querySelector(':scope > .us-ob-copy')) {
+        const copy = rowCopyButton(row);
+        if (copy) group.prepend(copy);
+      }
+
+      // Pages only, and before Copy path, which keeps the row's right end.
+      const url = ON_CONTENT_DESIGNER && isPageRow(row) ? pageUrl(folder, rowName(row), websiteRoot) : '';
+      let open = group.querySelector(':scope > .us-ob-open');
+      if (url && !open) {
+        open = rowOpenLink(row);
+        group.prepend(open);
+      }
+      if (open && !url) open.remove();
+      if (url && open.getAttribute('href') !== url) open.setAttribute('href', url);
+      row.classList.toggle('us-ob-row--open', Boolean(url));
     });
   }
 
@@ -703,7 +754,7 @@
   }
 
   window.UnionSuiteFolderBookmarks = Object.freeze(Object.assign({
-    version: '1.3',
+    version: '1.4',
     list: () => state.list.slice(),
     isBookmarked,
     toggle,
