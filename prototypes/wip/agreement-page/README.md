@@ -196,10 +196,15 @@ guide (templates, field definitions and component sections).
 7. Milestones (7 October 2026): paste the new
    `templates/Agreement-Milestones-Query-Template.html` (status icon, plain
    title, pencil; no date). The theme still handles the earlier template, so
-   the theme can go live first. Add a Sequence number to each milestone and
-   sort the Milestones IQA by Sequence then Ordinal; build CloudToolz
-   `/ca/reorder-milestones` (AgreementID and each milestone's Ordinal with
-   its Sequence) for Save order.
+   the theme can go live first. Save order (8 December 2026) posts to
+   CloudToolz `/ca/quick-update/reorder-milestones`
+   (`{AgreementID, AgreementNum, Milestones: [{Ordinal, SortOrder}]}`),
+   built by `flows/build-reorder-milestones-flow.cjs` from the owner's copy
+   of the Set Lead Staff flow: import
+   `dist/Imports/Agreement-Reorder-Milestones-Flow.json`. The order is kept
+   in each milestone note's `CaseOrdinal` for now (a placeholder until the
+   notes table gains a field of its own), so sort the Milestones IQA on
+   `CaseOrdinal`, then `Ordinal`, with a milestone that has none last.
 
 ## Open decisions
 
@@ -905,8 +910,9 @@ guide (templates, field definitions and component sections).
     select) and lists without the bar (the rail) still work.
     `US-MILESTONE-ORDER` (`us-milestones--reorder`): the Reorder toggle,
     drag and keyboard moves, Save order and Cancel; ActionDefinitions.js
-    saves through the proposed `/ca/reorder-milestones`
-    (`UnionSuiteAgreements.saveMilestoneOrder`) and adds
+    saves through `/ca/quick-update/reorder-milestones`
+    (`UnionSuiteAgreements.saveMilestoneOrder`; the flow is built by
+    `flows/build-reorder-milestones-flow.cjs`, 8 December 2026) and adds
     `agreements.edit-milestone`. The `us-agreement-milestones` preset adds
     both modifiers. Option 7's task fill on the bar and "n tasks still
     open" note stay in `milestone-tasks.candidate.js`, not the theme.
@@ -954,12 +960,14 @@ guide (templates, field definitions and component sections).
     to its milestone, so it slides along the bar as the rows move. The toggle will not discard a changed order (it
     asks for Save or Cancel); statuses, edits, "Show completed" and Add
     milestone wait while reordering; a failed save keeps the new order
-    and says so. Needed in iMIS: a Sequence on each milestone note, the
-    IQA sorted by Sequence then Ordinal (no sequence sorts last), and a
-    CloudToolz endpoint for the order (proposed `/ca/reorder-milestones`:
-    AgreementID and each Ordinal with its Sequence;
-    `UnionSuiteMilestoneOrder.defineSaver` stands in). Open: new
-    milestones' Sequence (proposed: last), and the line under the bar
+    and says so. Needed in iMIS: a sort order on each milestone note, the
+    IQA sorted by it then Ordinal (none sorts last), and a CloudToolz
+    endpoint for the order. Built 8 December 2026:
+    `/ca/quick-update/reorder-milestones` (AgreementID, AgreementNum and
+    each Ordinal with its SortOrder), which writes the note's
+    `CaseOrdinal` in iMIS and CloudToolz as a placeholder until the notes
+    table gains a field (owner, same day). Open: new
+    milestones' sort order (proposed: last), and the line under the bar
     ("Next: …") now that stages have no date.
     Option 7 (owner, 6 October 2026: "explore linking tasks and
     milestones"): option 6, and each stage says how far its tasks have

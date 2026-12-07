@@ -23,9 +23,10 @@
      TaskStatus (required)   Not Complete | In Progress | Complete; the icon shows
                              it, the words say it and the status menu saves it
 
-     IQA change needed: a Sequence number on each milestone, the IQA sorted by
-     Sequence then Ordinal, so the list comes back in the saved order (a
-     milestone without one sorts last). The template does not show it: the
+     IQA change needed: the IQA sorted by the milestone's sort order then
+     Ordinal, so the list comes back in the saved order (a milestone without
+     one sorts last). The sort order is the note's CaseOrdinal for now, a
+     placeholder until the notes table gains a field of its own. The template does not show it: the
      order of the rows is the order. Deadline is no longer used and can be
      dropped from the IQA.
 
@@ -34,8 +35,8 @@
      completion effect, saves through CloudToolz /ca/complete-task, and the
      row slides out. The pencil (agreements.edit-milestone) opens the
      milestone in NoteDetails. The heading's Reorder toggle
-     (US-MILESTONE-ORDER) saves the order through the proposed CloudToolz
-     /ca/reorder-milestones (not built yet). -->
+     (US-MILESTONE-ORDER) saves the order through CloudToolz
+     /ca/quick-update/reorder-milestones. -->
 <div class="us-milestone" data-us-milestone-status="{#query.TaskStatus}" data-us-milestone-ordinal="{#query.Ordinal}"
   data-us-search="{#query.Note}">
   <button type="button" class="us-milestone__status-button" aria-haspopup="menu" aria-expanded="false"
