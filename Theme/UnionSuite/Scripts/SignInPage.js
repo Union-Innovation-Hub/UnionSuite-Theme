@@ -264,8 +264,13 @@
     });
   }
 
-  // Button text follows the accent: dark on light accents, white on dark ones.
+  // Button text is the theme's own --text-on-accent, which the stylesheet
+  // already applies. Where a site has no such token it follows the accent:
+  // dark on light accents, white on dark ones.
   function applyAccentContrast() {
+    if (getComputedStyle(root).getPropertyValue("--text-on-accent").trim()) {
+      return;
+    }
     var rgb = resolveColour("var(--hub-signin-accent)", null);
     if (!rgb) {
       return;

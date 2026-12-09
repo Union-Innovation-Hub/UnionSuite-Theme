@@ -35979,7 +35979,7 @@ html:not(.hub-signin) body.HubWrapper-StaffSignIn > * {
 
 html.hub-signin {
   --hub-signin-accent: var(--accent, #2563c4);
-  --hub-signin-on-accent: #ffffff;
+  --hub-signin-on-accent: var(--text-on-accent, #ffffff);
   --hub-signin-core: color-mix(in srgb, var(--hub-signin-accent) 45%, #ffffff);
   --hub-signin-star: #5acbf8;
   --hub-signin-glass: rgba(0, 28, 38, 0.42);
@@ -36820,24 +36820,27 @@ html.hub-signin .SignInPage :is(.SignIn, [id$="_commandButtons"], [id$="_OpenIdC
   background: var(--hub-signin-accent);
   box-shadow: none;
   color: var(--hub-signin-on-accent);
-  font: 700 15px var(--hub-signin-face-body);
+  font: 600 15px var(--hub-signin-face-body);
   cursor: pointer;
   transform: none;
   transition:
     background-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms var(--hub-signin-ease);
+    box-shadow 160ms ease;
 }
 
 html.hub-signin .SignInPage :is(.SignIn, [id$="_commandButtons"], [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:hover,
 html.hub-signin .SignInPage :is(.SignIn, [id$="_commandButtons"], [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:focus {
   background: color-mix(in srgb, var(--hub-signin-accent) 85%, #ffffff);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   color: var(--hub-signin-on-accent);
 }
 
+/* Pressed as the theme's buttons are: the same inset shadow. Their pale
+   tint would flash white on the dark card, so the fill deepens to the
+   theme's darker accent instead. The shape, the size and the lighter hover
+   stay the card's own (owner, 9 December 2026). */
 html.hub-signin .SignInPage :is(.SignIn, [id$="_commandButtons"], [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:active {
-  transform: translateY(1px);
+  background: var(--accent-hover, color-mix(in srgb, var(--hub-signin-accent) 82%, #000000));
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.18);
 }
 
 html.hub-signin .SignInPage :is(.SignIn, [id$="_commandButtons"], [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:focus-visible {
