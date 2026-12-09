@@ -1453,6 +1453,114 @@
     });
   }
 
+  // A More Info icon (the multi-factor Security code field has one) opens
+  // a Telerik tooltip, which iMIS adds to the form on first use and places
+  // to the right of the icon, off the card. It is placed here instead:
+  // across the field's width and above the icon, or below it when there is
+  // no room. The stylesheet applies the three custom properties over
+  // Telerik's inline left and top once .hub-signin-hint-placed is set.
+  function watchHints() {
+    var ICON_SELECTOR = ".SignInPage .sysicon-info";
+    var TIP_SELECTOR = ".RadToolTip.moreInfoPanel";
+    var OVERHANG = 12;           // the panel is this much wider than the field, each side
+    var GAP = 9;                 // between the panel and the icon
+    var FIND_FRAMES = 60;        // how long to wait for Telerik to add it
+    var icon = null;             // the icon whose hint is open
+    var watched = typeof WeakSet === "function" ? new WeakSet() : null;
+
+    function visible(tip) {
+      var style = getComputedStyle(tip);
+      return style.display !== "none" && style.visibility !== "hidden";
+    }
+
+    function openTip() {
+      var tips = document.querySelectorAll(TIP_SELECTOR);
+      for (var i = 0; i < tips.length; i += 1) {
+        if (visible(tips[i])) {
+          return tips[i];
+        }
+      }
+      return null;
+    }
+
+    function place(tip) {
+      var parent = tip.offsetParent;
+      if (!icon || !icon.isConnected || !parent || !visible(tip)) {
+        return;
+      }
+      var field = (icon.closest(".PanelField") || icon).getBoundingClientRect();
+      var anchor = icon.getBoundingClientRect();
+      var origin = parent.getBoundingClientRect();
+
+      root.style.setProperty("--hub-signin-hint-width", (field.width + OVERHANG * 2) + "px");
+      root.style.setProperty("--hub-signin-hint-left", (field.left - OVERHANG - origin.left) + "px");
+      tip.classList.add("hub-signin-hint-placed");
+
+      // Measured at its new width, so the text has wrapped.
+      var height = tip.offsetHeight;
+      var below = anchor.top - height - GAP < 8;
+      var top = below ? anchor.bottom + GAP : anchor.top - height - GAP;
+      tip.classList.toggle("hub-signin-hint-below", below);
+      root.style.setProperty("--hub-signin-hint-top", (top - origin.top) + "px");
+    }
+
+    // Telerik shows and hides the tooltip through its inline style, so
+    // every reopening is placed again before it paints.
+    function watch(tip) {
+      if (watched && !watched.has(tip)) {
+        watched.add(tip);
+        new MutationObserver(function () {
+          place(tip);
+        }).observe(tip, { attributes: true, attributeFilter: ["style"] });
+      }
+      place(tip);
+    }
+
+    function findTip(framesLeft) {
+      var tip = openTip();
+      if (tip) {
+        watch(tip);
+      } else if (framesLeft > 0) {
+        requestAnimationFrame(function () {
+          findTip(framesLeft - 1);
+        });
+      }
+    }
+
+    // Captured: the icon's own handler cancels the event.
+    document.addEventListener("click", function (event) {
+      var clicked = event.target.closest && event.target.closest(ICON_SELECTOR);
+      if (clicked) {
+        icon = clicked;
+        findTip(FIND_FRAMES);
+      }
+    }, true);
+
+    window.addEventListener("resize", function () {
+      var tip = openTip();
+      if (tip) {
+        place(tip);
+      }
+    });
+
+    // Telerik closes the tooltip on a click elsewhere, but not on Escape.
+    document.addEventListener("keydown", function (event) {
+      var tip = event.key === "Escape" ? openTip() : null;
+      if (!tip || !window.Sys || !Sys.Application) {
+        return;
+      }
+      Sys.Application.getComponents().forEach(function (component) {
+        if (component.get_popupElement && component.get_popupElement() === tip && component.hide) {
+          component.hide();
+        }
+      });
+      var button = icon && icon.querySelector("input");
+      if (button) {
+        button.focus();
+      }
+    });
+  }
+
   function bindInteraction() {
     var glowFrame = 0;
     var lastEvent = null;
@@ -1661,6 +1769,7 @@
       bindInteraction();
       watchBusy();
       watchErrors();
+      watchHints();
       whenReady(playIntro);
       startShootingStars();
     } catch (error) {

@@ -36495,6 +36495,155 @@ html.hub-signin .SignInPage [id$="_SetupMultiFactorLink"]:focus-visible {
   border-radius: 2px;
 }
 
+/* The More Info icon opens a Telerik tooltip: a white MetroTouch box that
+   iMIS adds to the form and places to the right of the icon, off the card
+   and over the link its text points to. Here it is a dark panel across the
+   field's width, above the icon. The script measures the place (it sets the
+   three custom properties and .hub-signin-hint-placed); Telerik's inline
+   left and top are overridden, so these have to be !important. */
+html.hub-signin .RadToolTip.moreInfoPanel {
+  box-sizing: border-box;
+  overflow: visible;
+  border: 1px solid var(--hub-signin-field-border);
+  border-radius: var(--hub-signin-radius);
+  background: #0b3443;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+
+/* Hidden until it is placed, so it never shows where Telerik put it. */
+html.hub-signin .RadToolTip.moreInfoPanel:not(.hub-signin-hint-placed) {
+  opacity: 0;
+}
+
+html.hub-signin .RadToolTip.moreInfoPanel.hub-signin-hint-placed {
+  top: var(--hub-signin-hint-top) !important;
+  left: var(--hub-signin-hint-left) !important;
+  width: var(--hub-signin-hint-width) !important;
+  animation: hub-signin-hint-in 160ms var(--hub-signin-ease) both;
+}
+
+@keyframes hub-signin-hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* The pointer: Telerik's is a sprite, so it is replaced with a turned
+   square under the icon, 19px in from the panel's right edge. */
+html.hub-signin .RadToolTip.moreInfoPanel > .rtCallout {
+  display: none;
+}
+
+html.hub-signin .RadToolTip.moreInfoPanel::after {
+  content: "";
+  position: absolute;
+  right: 14px;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  border: solid var(--hub-signin-field-border);
+  border-width: 0 1px 1px 0;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+/* Below the icon, when there is no room above it. */
+html.hub-signin .RadToolTip.moreInfoPanel.hub-signin-hint-below::after {
+  top: -6px;
+  bottom: auto;
+  border-width: 1px 0 0 1px;
+}
+
+/* The skin lays the box out as a table of edge cells around the title and
+   the content. Only the content is kept: the label already names it. */
+html.hub-signin .RadToolTip.moreInfoPanel :is(.rtWrapper, .rtWrapper > tbody, .rtWrapper > tbody > tr, .rtWrapperContent) {
+  display: block;
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+html.hub-signin .RadToolTip.moreInfoPanel .rtWrapper > tbody > tr > td:not(.rtWrapperContent),
+html.hub-signin .RadToolTip.moreInfoPanel .rtWrapper > tbody > tr.rtVisibleTitleBar {
+  display: none;
+}
+
+html.hub-signin .RadToolTip.moreInfoPanel .rtWrapper .rtWrapperContent {
+  padding: 12px 40px 12px 14px;
+  color: var(--hub-signin-text-strong);
+  font: 13px/20px var(--hub-signin-face-body);
+}
+
+html.hub-signin .RadToolTip.moreInfoPanel .rtWrapperContent :is(div, span, p) {
+  color: inherit;
+  font: inherit;
+}
+
+/* Close: the skin's grey circle hangs off the corner; here a small cross
+   sits inside it. The native text-hide class zeroes the font, so the cross
+   sets its own. */
+html.hub-signin .RadToolTip.moreInfoPanel .radToolTip_CloseButton {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  transition: background-color 160ms ease;
+}
+
+html.hub-signin .RadToolTip.moreInfoPanel .radToolTip_CloseButton::before {
+  content: "\00d7";
+  display: block;
+  color: var(--hub-signin-core);
+  font: 18px/24px var(--hub-signin-face-body);
+  text-align: center;
+}
+
+html.hub-signin .RadToolTip.moreInfoPanel .radToolTip_CloseButton:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+html.hub-signin .RadToolTip.moreInfoPanel .radToolTip_CloseButton:focus-visible {
+  outline: 2px solid var(--hub-signin-core);
+  outline-offset: 1px;
+}
+
+@media (max-width: 950px) {
+  html.hub-signin .RadToolTip.moreInfoPanel .rtWrapper .rtWrapperContent {
+    padding-right: 48px;
+  }
+
+  html.hub-signin .RadToolTip.moreInfoPanel .radToolTip_CloseButton {
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+  }
+
+  html.hub-signin .RadToolTip.moreInfoPanel .radToolTip_CloseButton::before {
+    line-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.hub-signin .RadToolTip.moreInfoPanel.hub-signin-hint-placed {
+    animation: none;
+  }
+
+  html.hub-signin .RadToolTip.moreInfoPanel .radToolTip_CloseButton {
+    transition: none;
+  }
+}
+
 /* "I don't have a security code" opens a Bootstrap confirm modal inside
    the card, whose stacking context keeps it under the backdrop Bootstrap
    adds to the body, so nothing in it could be clicked. The backdrop is
