@@ -36434,7 +36434,80 @@ html.hub-signin .SignInPage .forgot-link-field > a:focus-visible {
   border-radius: 2px;
 }
 
-html.hub-signin .SignInPage :is(.forgot-link-field, .PanelFieldValue) input:is([type="text"], [type="email"], [type="password"]) {
+/* Multi-factor sign-in adds a Security code field. Its input sits straight
+   in .PanelField, after a More Info icon (.sysicon holding an image input,
+   which the field rules below leave alone). The icon is lifted onto the
+   label row and coloured like the Forgot? links. */
+html.hub-signin .SignInPage [id$="_MultiFactorAuthDiv"] > .PanelField {
+  margin-bottom: 8px;
+}
+
+/* The native .sysicon border is 2px, transparent and !important, so the
+   box is offset by it to line the glyph up with the field's right edge. */
+html.hub-signin .SignInPage [id$="_MultiFactorAuthDiv"] .sysicon-info {
+  position: absolute;
+  top: 1px;
+  right: -2px;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+}
+
+html.hub-signin .SignInPage [id$="_MultiFactorAuthDiv"] .sysicon-info::after {
+  display: block;
+  width: 14px;
+  height: 14px;
+  background-color: var(--hub-signin-core);
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+
+html.hub-signin .SignInPage [id$="_MultiFactorAuthDiv"] .sysicon-info > input[type="image"] {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+html.hub-signin .SignInPage [id$="_MultiFactorAuthDiv"] .sysicon-info > input[type="image"]:focus-visible {
+  outline: 2px solid var(--hub-signin-core);
+  outline-offset: 2px;
+}
+
+html.hub-signin .SignInPage [id$="_SetupMultiFactorLink"] {
+  display: block;
+  width: fit-content;
+  margin: 0 0 16px;
+  color: var(--hub-signin-core);
+  font: 12px/20px var(--hub-signin-face-body);
+  text-decoration: none;
+}
+
+html.hub-signin .SignInPage [id$="_SetupMultiFactorLink"]:hover,
+html.hub-signin .SignInPage [id$="_SetupMultiFactorLink"]:focus-visible {
+  text-decoration: underline;
+}
+
+html.hub-signin .SignInPage [id$="_SetupMultiFactorLink"]:focus-visible {
+  outline: 2px solid var(--hub-signin-core);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* "I don't have a security code" opens a Bootstrap confirm modal inside
+   the card, whose stacking context keeps it under the backdrop Bootstrap
+   adds to the body, so nothing in it could be clicked. The backdrop is
+   dropped here and the modal dims the page itself. */
+html.hub-signin .modal-backdrop {
+  display: none;
+}
+
+html.hub-signin .SignInPage .modal {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+html.hub-signin .SignInPage :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"]):is([type="text"], [type="email"], [type="password"]) {
   display: block;
   width: 100%;
   height: 44px;
@@ -36457,11 +36530,11 @@ html.hub-signin .SignInPage :is(.forgot-link-field, .PanelFieldValue) input:is([
     box-shadow 160ms ease;
 }
 
-html.hub-signin .SignInPage :is(.forgot-link-field, .PanelFieldValue) input:hover {
+html.hub-signin .SignInPage :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"]):hover {
   border-color: rgba(255, 255, 255, 0.36);
 }
 
-html.hub-signin .SignInPage :is(.forgot-link-field, .PanelFieldValue) input:focus {
+html.hub-signin .SignInPage :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"]):focus {
   border-color: var(--hub-signin-core);
   background: rgba(255, 255, 255, 0.09);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--hub-signin-accent) 30%, transparent);
@@ -36469,13 +36542,13 @@ html.hub-signin .SignInPage :is(.forgot-link-field, .PanelFieldValue) input:focu
 
 /* The labels name the fields, so the native placeholders are hidden. The
    input's text fill colour also applies to placeholders, so it is cleared. */
-html.hub-signin .SignInPage :is(.forgot-link-field, .PanelFieldValue) input::placeholder {
+html.hub-signin .SignInPage :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"])::placeholder {
   color: transparent;
   -webkit-text-fill-color: transparent;
 }
 
 /* Autofill paints its own background; an inset shadow covers it. */
-html.hub-signin .SignInPage :is(.forgot-link-field, .PanelFieldValue) input:-webkit-autofill {
+html.hub-signin .SignInPage :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"]):-webkit-autofill {
   box-shadow: 0 0 0 40px #0a3140 inset;
   -webkit-box-shadow: 0 0 0 40px #0a3140 inset;
   caret-color: #fff;
@@ -36489,12 +36562,12 @@ html.hub-signin .SignInPage .ValidationError {
 /* A field showing a validator message ("Required", or the OpenID email
    format checks inside .PanelFieldValue) gets a red outline. The ASP.NET
    validators toggle the message's inline display between none and inline. */
-html.hub-signin .SignInPage .PanelField:has(.ValidationError:not([style*="none"])) :is(.forgot-link-field, .PanelFieldValue) input,
-html.hub-signin .SignInPage .PanelField:has(.ValidationError:not([style*="none"])) :is(.forgot-link-field, .PanelFieldValue) input:hover {
+html.hub-signin .SignInPage .PanelField:has(.ValidationError:not([style*="none"])) :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"]),
+html.hub-signin .SignInPage .PanelField:has(.ValidationError:not([style*="none"])) :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"]):hover {
   border-color: #ff8a7a;
 }
 
-html.hub-signin .SignInPage .PanelField:has(.ValidationError:not([style*="none"])) :is(.forgot-link-field, .PanelFieldValue) input:focus {
+html.hub-signin .SignInPage .PanelField:has(.ValidationError:not([style*="none"])) :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"]):focus {
   border-color: #ff8a7a;
   box-shadow: 0 0 0 3px rgba(255, 138, 122, 0.25);
 }
@@ -36769,17 +36842,17 @@ html.hub-signin [id$="_UserMessagesUpdatePanel"] .AsiMessage li:is(.AsiWarning, 
    stay quieter than it (owner, 8 October 2026). Solid coral is kept for a
    "Required" field, which does name the field; its rule outranks these. The
    type selectors outrank the base field rules above. */
-html.hub-signin.hub-signin-error .SignInPage :is(.forgot-link-field, .PanelFieldValue) input:is([type="text"], [type="email"], [type="password"]),
-html.hub-signin.hub-signin-error .SignInPage :is(.forgot-link-field, .PanelFieldValue) input:is([type="text"], [type="email"], [type="password"]):hover {
+html.hub-signin.hub-signin-error .SignInPage :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"]):is([type="text"], [type="email"], [type="password"]),
+html.hub-signin.hub-signin-error .SignInPage :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"]):is([type="text"], [type="email"], [type="password"]):hover {
   border-color: rgba(255, 138, 122, 0.5);
 }
 
-html.hub-signin.hub-signin-error .SignInPage :is(.forgot-link-field, .PanelFieldValue) input:is([type="text"], [type="email"], [type="password"]):focus {
+html.hub-signin.hub-signin-error .SignInPage :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"]):is([type="text"], [type="email"], [type="password"]):focus {
   border-color: #ff8a7a;
   box-shadow: 0 0 0 3px rgba(255, 138, 122, 0.25);
 }
 
-html.hub-signin-error-shake .SignInPage :is(.forgot-link-field, .PanelFieldValue) input {
+html.hub-signin-error-shake .SignInPage :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"]) {
   animation: hub-signin-field-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
@@ -36826,7 +36899,7 @@ html.hub-signin-error-shake .SignInPage :is(.forgot-link-field, .PanelFieldValue
     transition: none;
   }
 
-  html.hub-signin-error-shake .SignInPage :is(.forgot-link-field, .PanelFieldValue) input {
+  html.hub-signin-error-shake .SignInPage :is(.forgot-link-field, .PanelFieldValue, [id$="_MultiFactorAuthDiv"]) input:not([type="image"]) {
     animation: none;
   }
 }

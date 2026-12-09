@@ -175,8 +175,10 @@
   // The Sign In iPart renders a classic form (.SignIn, .forgot-link-field)
   // or, where OpenID Connect is on for the website, an email-first form
   // ([id$='_OpenIdSignInPanel'], .PanelFieldValue), whose second step can
-  // add an iMIS password field with its own Sign In. All are matched.
-  var FIELD_SELECTOR = ".SignInPage :is(.forgot-link-field, .PanelFieldValue) input:not([type='hidden'])";
+  // add an iMIS password field with its own Sign In. All are matched, with
+  // the multi-factor Security code field ([id$='_MultiFactorAuthDiv']) but
+  // not its More Info icon, which is an image input.
+  var FIELD_SELECTOR = ".SignInPage :is(.forgot-link-field, .PanelFieldValue, [id$='_MultiFactorAuthDiv']) input:not([type='hidden'], [type='image'])";
   var SUBMIT_SELECTOR = ".SignInPage :is(.SignIn, [id$='_OpenIdCommandButtonPanel'], [id$='_OpenIdPasswordPanel']) input[type='submit']";
   var MESSAGES_SELECTOR = "[id$='_UserMessagesUpdatePanel']";
   var ERROR_SELECTOR = MESSAGES_SELECTOR + " .AsiMessage li.AsiError";
