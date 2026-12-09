@@ -34,9 +34,24 @@
     return;
   }
 
+  // The card has three states on one page: sign in, and the two Forgot?
+  // request forms the Sign In iPart shows for ?SendUsername=true and
+  // ?SendPasswordReset=true (see useCardForForgotLinks). Moving between
+  // them reloads the page, so an arrival from this same page skips the
+  // intro: the card and stars are already there and only the form eases in.
+  var SWITCHING = (function () {
+    try {
+      var from = new URL(document.referrer);
+      return from.origin === location.origin &&
+        from.pathname.toLowerCase() === location.pathname.toLowerCase();
+    } catch (error) {
+      return false;
+    }
+  })();
+
   // Classes go on <html> before the body parses, so the first paint is already
   // the new background with the card contents waiting to fade in.
-  root.classList.add("hub-signin", "hub-signin-intro");
+  root.classList.add("hub-signin", SWITCHING ? "hub-signin-switch" : "hub-signin-intro");
 
   /* ---------- Settings ---------- */
 
@@ -179,7 +194,9 @@
   // the multi-factor Security code field ([id$='_MultiFactorAuthDiv']) but
   // not its More Info icon, which is an image input.
   var FIELD_SELECTOR = ".SignInPage :is(.forgot-link-field, .PanelFieldValue, [id$='_MultiFactorAuthDiv']) input:not([type='hidden'], [type='image'])";
-  var SUBMIT_SELECTOR = ".SignInPage :is(.SignIn, [id$='_OpenIdCommandButtonPanel'], [id$='_OpenIdPasswordPanel']) input[type='submit']";
+  // [id$='_commandButtons'] is the Forgot? request forms' button row, which
+  // sits outside .SignIn; its Cancel is not a submit for these purposes.
+  var SUBMIT_SELECTOR = ".SignInPage :is(.SignIn, [id$='_commandButtons'], [id$='_OpenIdCommandButtonPanel'], [id$='_OpenIdPasswordPanel']) input[type='submit']:not([id$='_ResetCancelButton'])";
   var MESSAGES_SELECTOR = "[id$='_UserMessagesUpdatePanel']";
   var ERROR_SELECTOR = MESSAGES_SELECTOR + " .AsiMessage li.AsiError";
   var ERROR_SHAKE_MS = 480;      // just past the CSS shake (420ms)
@@ -1453,6 +1470,46 @@
     });
   }
 
+  // The Forgot? links go to ContactSignInDialog.aspx, a bare form in the full
+  // staff chrome. The Sign In iPart shows the same native request form on
+  // whatever page holds it when the address carries SendUsername=true or
+  // SendPasswordReset=true, so the links are pointed back at this page and
+  // the form appears in the card. Only the address changes: the form, its
+  // validation, its postback and the email are all still iMIS's own. The
+  // link's ReturnUrl is kept as iMIS wrote it; Cancel returns there.
+  function useCardForForgotLinks() {
+    var LINK_SELECTOR = ".SignInPage a[href*='ContactSignInDialog.aspx']";
+    var MODES = ["SendUsername", "SendPasswordReset"];
+
+    function rewrite() {
+      document.querySelectorAll(LINK_SELECTOR).forEach(function (link) {
+        var target;
+        try {
+          target = new URL(link.href);
+        } catch (error) {
+          return;
+        }
+        var mode = MODES.filter(function (name) {
+          return (target.searchParams.get(name) || "").toLowerCase() === "true";
+        })[0];
+        if (target.origin !== location.origin || !mode) {
+          return;
+        }
+        var query = new URLSearchParams();
+        query.set(mode, "true");
+        var returnUrl = target.searchParams.get("ReturnUrl");
+        if (returnUrl) {
+          query.set("ReturnUrl", returnUrl);
+        }
+        link.href = location.pathname + "?" + query.toString();
+      });
+    }
+
+    rewrite();
+    // The Sign In iPart can re-render in a partial postback.
+    new MutationObserver(rewrite).observe(document.body, { subtree: true, childList: true });
+  }
+
   // A More Info icon (the multi-factor Security code field has one) opens
   // a Telerik tooltip, which iMIS adds to the form on first use and places
   // to the right of the icon, off the card. It is placed here instead:
@@ -1722,7 +1779,9 @@
   }
 
   function playIntro() {
-    startTime = performance.now();
+    // Between card states the stars are already lit, so their lighting-up
+    // is treated as long finished.
+    startTime = performance.now() - (SWITCHING ? 60000 : 0);
     measureCentre();
     resize();
     startLoop();
@@ -1770,6 +1829,7 @@
       watchBusy();
       watchErrors();
       watchHints();
+      useCardForForgotLinks();
       whenReady(playIntro);
       startShootingStars();
     } catch (error) {

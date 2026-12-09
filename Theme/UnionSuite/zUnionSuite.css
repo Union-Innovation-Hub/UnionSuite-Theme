@@ -36809,7 +36809,7 @@ html.hub-signin .SignInPage [id$="_OpenIdPasswordInput"] > .PanelField:first-chi
   margin-top: 16px;
 }
 
-html.hub-signin .SignInPage :is(.SignIn, [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"] {
+html.hub-signin .SignInPage :is(.SignIn, [id$="_commandButtons"], [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"] {
   display: block;
   width: 100%;
   height: 44px;
@@ -36829,25 +36829,25 @@ html.hub-signin .SignInPage :is(.SignIn, [id$="_OpenIdCommandButtonPanel"], [id$
     transform 160ms var(--hub-signin-ease);
 }
 
-html.hub-signin .SignInPage :is(.SignIn, [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:hover,
-html.hub-signin .SignInPage :is(.SignIn, [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:focus {
+html.hub-signin .SignInPage :is(.SignIn, [id$="_commandButtons"], [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:hover,
+html.hub-signin .SignInPage :is(.SignIn, [id$="_commandButtons"], [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:focus {
   background: color-mix(in srgb, var(--hub-signin-accent) 85%, #ffffff);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   color: var(--hub-signin-on-accent);
 }
 
-html.hub-signin .SignInPage :is(.SignIn, [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:active {
+html.hub-signin .SignInPage :is(.SignIn, [id$="_commandButtons"], [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:active {
   transform: translateY(1px);
 }
 
-html.hub-signin .SignInPage :is(.SignIn, [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:focus-visible {
+html.hub-signin .SignInPage :is(.SignIn, [id$="_commandButtons"], [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
 
 /* Signing in: the native code disables the button while the request runs.
    A light sweep crosses it; the theme's busy ring keeps the label. */
-html.hub-signin .SignInPage :is(.SignIn, [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:disabled {
+html.hub-signin .SignInPage :is(.SignIn, [id$="_commandButtons"], [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:disabled {
   background-color: var(--hub-signin-accent);
   background-image: linear-gradient(100deg,
     transparent 30%,
@@ -36868,6 +36868,118 @@ html.hub-signin .SignInPage :is(.SignIn, [id$="_OpenIdCommandButtonPanel"], [id$
 
   to {
     background-position: -50% 0;
+  }
+}
+
+/* ---------- Forgot? request forms ----------
+   The Forgot? links open the Sign In iPart's own request forms in the card
+   (Scripts/SignInPage.js, useCardForForgotLinks): a heading, a line of
+   instructions, one field, then Submit and Cancel in the same
+   [id$="_commandButtons"] row the sign-in button uses, which is why that
+   row is in the button rules above. */
+html.hub-signin .SignInPage :is([id$="_requestPasswordDiv"], [id$="_requestUserNameDiv"]) > .SectionLabel {
+  display: block;
+  margin: 0 0 6px;
+  padding: 0;
+  color: #fff;
+  font: 700 18px/24px var(--hub-signin-face-display);
+}
+
+html.hub-signin .SignInPage :is([id$="_requestPasswordDiv"], [id$="_requestUserNameDiv"]) > .PanelField.Section {
+  margin-bottom: 20px;
+  color: var(--hub-signin-text-muted);
+  font: 13px/20px var(--hub-signin-face-body);
+}
+
+/* The field is the only one, so the native required marker says nothing.
+   It is an !important background image on the label, so this has to be
+   too. */
+html.hub-signin .SignInPage :is([id$="_requestPasswordDiv"], [id$="_requestUserNameDiv"]) label.Required {
+  background-image: none !important;
+}
+
+/* "Forgot username?" follows the input; it is lifted onto the label row,
+   as the sign-in form's Forgot? links are. */
+html.hub-signin .SignInPage :is([id$="_requestPasswordDiv"], [id$="_requestUserNameDiv"]) .PanelFieldValue {
+  position: static;
+}
+
+html.hub-signin .SignInPage :is([id$="_requestPasswordDiv"], [id$="_requestUserNameDiv"]) .PanelFieldValue > a,
+html.hub-signin .SignInPage :is([id$="_requestPasswordDiv"], [id$="_requestUserNameDiv"]) .PanelFieldValue > a:hover {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: block;
+  margin: 0;
+  padding: 0;
+  color: var(--hub-signin-core);
+  font: 12px/20px var(--hub-signin-face-body);
+  text-decoration: none;
+}
+
+html.hub-signin .SignInPage :is([id$="_requestPasswordDiv"], [id$="_requestUserNameDiv"]) .PanelFieldValue > a:hover,
+html.hub-signin .SignInPage :is([id$="_requestPasswordDiv"], [id$="_requestUserNameDiv"]) .PanelFieldValue > a:focus-visible {
+  text-decoration: underline;
+}
+
+html.hub-signin .SignInPage :is([id$="_requestPasswordDiv"], [id$="_requestUserNameDiv"]) .PanelFieldValue > a:focus-visible {
+  outline: 2px solid var(--hub-signin-core);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* What iMIS says after Submit. */
+html.hub-signin .SignInPage [id$="_confirmationMessageContainer"]:has(*) {
+  margin: 0 0 16px;
+  color: var(--hub-signin-text-strong);
+  font: 14px/22px var(--hub-signin-face-body);
+}
+
+/* Cancel goes back to the sign-in form: a quiet text button under Submit.
+   The extra attribute selectors outrank the button rules above, in every
+   state. */
+html.hub-signin .SignInPage [id$="_commandButtons"] input[type="submit"][id$="_ResetCancelButton"],
+html.hub-signin .SignInPage [id$="_commandButtons"] input[type="submit"][id$="_ResetCancelButton"]:is(:hover, :focus, :disabled) {
+  margin-top: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--hub-signin-text-muted);
+  font: 13px var(--hub-signin-face-body);
+  animation: none;
+  transition: color 160ms ease;
+}
+
+html.hub-signin .SignInPage [id$="_commandButtons"] input[type="submit"][id$="_ResetCancelButton"]:is(:hover, :focus) {
+  color: #fff;
+  text-decoration: underline;
+}
+
+html.hub-signin .SignInPage [id$="_commandButtons"] input[type="submit"][id$="_ResetCancelButton"]:focus-visible {
+  outline: 2px solid var(--hub-signin-core);
+  outline-offset: -2px;
+}
+
+/* Between the card's states the page reloads without the intro (the script
+   sets .hub-signin-switch on an arrival from this same page), and only the
+   form eases in. */
+html.hub-signin-switch .SignInPage :is(.SectionLabel, .PanelField, [id$="_commandButtons"], [id$="_LinkPanel"]) {
+  animation: hub-signin-switch-in 240ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes hub-signin-switch-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.hub-signin-switch .SignInPage :is(.SectionLabel, .PanelField, [id$="_commandButtons"], [id$="_LinkPanel"]) {
+    animation: none;
+  }
+
+  html.hub-signin .SignInPage [id$="_commandButtons"] input[type="submit"][id$="_ResetCancelButton"] {
+    transition: none;
   }
 }
 
@@ -37239,7 +37351,7 @@ html.hub-signin-intro .hub-signin-neon {
   html.hub-signin .ContentItemContainer:has(> .SignIn-Container)::before,
   html.hub-signin-busy .ContentItemContainer:has(> .SignIn-Container)::before,
   .hub-signin-neon::before,
-  html.hub-signin .SignInPage :is(.SignIn, [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:disabled {
+  html.hub-signin .SignInPage :is(.SignIn, [id$="_commandButtons"], [id$="_OpenIdCommandButtonPanel"], [id$="_OpenIdPasswordPanel"]) input[type="submit"]:disabled {
     animation: none;
   }
 }
