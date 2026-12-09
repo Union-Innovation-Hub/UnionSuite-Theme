@@ -22230,6 +22230,55 @@ input[id$="_Address"][aria-invalid="true"] {
   }
 }
 
+/* Copy paths in the menu bar, after its own items, while two or more rows
+   are selected. The bar's items float; its text colour and font are kept. */
+.RadMenu .us-ob-menu-item {
+  float: left;
+  list-style: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 150ms cubic-bezier(.2, 0, 0, 1),
+    visibility 0s linear 150ms;
+}
+
+.RadMenu .us-ob-menu-item--on {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.us-ob-menu-copy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+
+.us-ob-menu-copy:hover {
+  background: rgb(255 255 255 / 15%);
+}
+
+.us-ob-menu-copy:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.us-ob-menu-copy > .ti {
+  font-size: 17px;
+}
+
 /* The open folder's Copy path and star, after Go: the back, forward and up
    icons on the left move between folders, these act on the open one. iMIS
    floats the address box and Go, so the tools float after them, as tall as
@@ -22533,6 +22582,10 @@ input[id$="_Address"][aria-invalid="true"] {
     inset-inline-end: calc(100% + 50px);
   }
 
+  .us-ob-menu-copy {
+    height: 44px;
+  }
+
   .us-ob-address-tools {
     height: 44px;
   }
@@ -22561,6 +22614,8 @@ input[id$="_Address"][aria-invalid="true"] {
 @media (prefers-reduced-motion: reduce) {
   .us-ob-actions > button,
   .us-ob-actions > a,
+  .us-ob-menu-item,
+  .us-ob-menu-copy,
   .us-ob-address-star,
   .us-ob-bookmarks__toggle,
   .us-ob-bookmarks__chevron,

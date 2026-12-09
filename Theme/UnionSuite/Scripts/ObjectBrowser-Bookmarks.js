@@ -17,6 +17,9 @@
  * <website>/_i4u_/Core/Cases/Manage-Case.aspx, so the page can be seen
  * without opening its editor first.
  *
+ * With two or more rows selected, the menu bar gets Copy paths after its
+ * own items: every selected item's full path, one to a line, in list order.
+ *
  * The address row gets the same for the open folder, after Go: Copy path
  * (the address box flashes) and a bookmark star, as a web browser's address
  * bar has. The back, forward and up icons on the left move between folders;
@@ -123,7 +126,12 @@
     return base + parts.concat(leaf + '.aspx').map(encodeURIComponent).join('/');
   }
 
-  const core = Object.freeze({ joinPath, nameOf, parentOf, rootOf, parseBookmarks, serialise, titleOf, toggleIn, renameIn, forRoot, pageUrl });
+  // Several items' paths as copied together: one to a line, in the order given.
+  function pathList(folder, names) {
+    return names.map(name => String(name || '').trim()).filter(Boolean).map(name => joinPath(folder, name)).join('\n');
+  }
+
+  const core = Object.freeze({ joinPath, nameOf, parentOf, rootOf, parseBookmarks, serialise, titleOf, toggleIn, renameIn, forRoot, pageUrl, pathList });
   if (typeof module === 'object' && module.exports) module.exports = core;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (window.UnionSuiteFolderBookmarks) return;
@@ -482,6 +490,108 @@
   }
 
   /* ===========================================================================
+   * Copy paths in the menu bar, while two or more rows are selected
+   * ======================================================================== */
+  const COPIED_MS = 1600;
+  let copiedTimer = 0;
+  let copyStatus = null;
+
+  const selectedNames = () => [...document.querySelectorAll('tr.ObjectBrowserContentItem.selected')]
+    .filter(row => GUID.test(row.id))
+    .map(rowName)
+    .filter(Boolean);
+
+  const pathsLabel = (verb, count) => verb + ' ' + count + ' paths';
+
+  async function writeClipboard(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      const input = element('textarea');
+      input.value = text;
+      input.readOnly = true;
+      input.style.cssText = 'position:fixed;top:0;left:-9999px;';
+      document.body.append(input);
+      try {
+        input.select();
+        if (!document.execCommand('copy')) throw new Error('Copy unavailable');
+      } finally {
+        input.remove();
+      }
+    }
+  }
+
+  // Said aloud; the button's own text shows it.
+  function announce(text) {
+    if (!copyStatus || !copyStatus.isConnected) {
+      copyStatus = element('span', 'us-copy-announcement');
+      copyStatus.setAttribute('role', 'status');
+      document.body.append(copyStatus);
+    }
+    copyStatus.textContent = text;
+  }
+
+  function setMenuCopy(button, state, text) {
+    if (state) button.dataset.state = state;
+    else delete button.dataset.state;
+    button.querySelector('i').className = 'ti ' + (state === 'success' ? 'ti-check' : state === 'error' ? 'ti-alert-triangle' : 'ti-copy');
+    button.querySelector('span').textContent = text;
+  }
+
+  function menuCopyItem() {
+    // Not an rmItem: the menu's own script knows nothing of it, and its
+    // mouse and key handling on the bar is kept away.
+    const item = element('li', 'us-ob-menu-item');
+    ['mousedown', 'mouseup', 'mouseover', 'mouseout', 'click', 'keydown'].forEach(type => item.addEventListener(type, event => event.stopPropagation()));
+    const button = element('button', 'us-ob-menu-copy');
+    button.type = 'button';
+    button.title = 'Copy the path of each selected item, one to a line';
+    button.append(icon('ti-copy'), element('span'));
+    button.addEventListener('click', async () => {
+      const names = selectedNames();
+      if (names.length < 2) return;
+      clearTimeout(copiedTimer);
+      try {
+        await writeClipboard(pathList(currentFolder(), names));
+        setMenuCopy(button, 'success', pathsLabel('Copied', names.length));
+        announce(pathsLabel('Copied', names.length));
+      } catch (_) {
+        setMenuCopy(button, 'error', 'Could not copy');
+        announce('Could not copy the paths.');
+      }
+      copiedTimer = setTimeout(() => {
+        const count = Number(button.dataset.count) || names.length;
+        setMenuCopy(button, '', pathsLabel('Copy', count));
+      }, COPIED_MS);
+    });
+    item.append(button);
+    return item;
+  }
+
+  // The menu bar sits in an update panel that partial postbacks redraw, so
+  // the item is put back at its end whenever it is missing.
+  function paintMenu() {
+    const bar = byId('_MainMenu')?.querySelector('ul.rmRootGroup');
+    if (!bar) return;
+    let item = bar.querySelector(':scope > .us-ob-menu-item');
+    if (!item) {
+      item = menuCopyItem();
+      bar.append(item);
+    }
+    const button = item.firstElementChild;
+    const count = selectedNames().length;
+    if (button.dataset.count === String(count)) return;
+    button.dataset.count = String(count);
+    const on = count > 1;
+    item.classList.toggle('us-ob-menu-item--on', on);
+    button.disabled = !on;
+    // Fading out, it keeps the text it had.
+    if (!on) return;
+    clearTimeout(copiedTimer);
+    setMenuCopy(button, '', pathsLabel('Copy', count));
+  }
+
+  /* ===========================================================================
    * Copy path and the bookmark star for the open folder, after Go
    * ======================================================================== */
   function addressTools(address) {
@@ -719,6 +829,7 @@
   function refresh() {
     mountPane();
     paintRows();
+    paintMenu();
     paintAddress();
     renderPane();
   }
@@ -733,7 +844,17 @@
     });
   }
 
-  const OWN = '.us-ob-actions, .us-ob-actions *, .us-ob-address-tools, .us-ob-address-tools *, .us-ob-nav, .us-ob-nav *, .us-copy-label, .us-copy-announcement';
+  let menuQueued = false;
+  function queueMenu() {
+    if (menuQueued) return;
+    menuQueued = true;
+    requestAnimationFrame(() => {
+      menuQueued = false;
+      paintMenu();
+    });
+  }
+
+  const OWN = '.us-ob-menu-item, .us-ob-menu-item *, .us-ob-actions, .us-ob-actions *, .us-ob-address-tools, .us-ob-address-tools *, .us-ob-nav, .us-ob-nav *, .us-copy-label, .us-copy-announcement';
 
   function boot() {
     refresh();
@@ -743,18 +864,20 @@
       /* No partial postbacks on this page. */
     }
     // The list, tree and address box change through partial updates.
-    const watched = [byId('_ContentListUpdatePanel'), byId('_TreeUpdatePanel'), byId('_AddressUpdatePanel')].filter(Boolean);
+    const watched = [byId('_ContentListUpdatePanel'), byId('_TreeUpdatePanel'), byId('_AddressUpdatePanel'), byId('_MenuUpdatePanel')].filter(Boolean);
     const observer = new MutationObserver(records => {
       // Our own icons and pane are not a reason to redraw.
       if (records.every(record => [...record.addedNodes, ...record.removedNodes].every(node => node.nodeType === 1 && node.matches?.(OWN)))) return;
       queueRefresh();
     });
     (watched.length ? watched : [document.body]).forEach(node => observer.observe(node, { childList: true, subtree: true }));
+    // Selecting rows only changes their class.
+    new MutationObserver(queueMenu).observe(byId('_ContentListUpdatePanel') || document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
     load();
   }
 
   window.UnionSuiteFolderBookmarks = Object.freeze(Object.assign({
-    version: '1.4',
+    version: '1.5',
     list: () => state.list.slice(),
     isBookmarked,
     toggle,

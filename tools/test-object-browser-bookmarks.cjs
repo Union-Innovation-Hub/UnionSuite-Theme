@@ -85,6 +85,11 @@ test('a content page’s address: its folder and document name under the website
   assert.equal(core.pageUrl('@/_i4u_', '', '/'), '');
 });
 
+test('several paths: one to a line, in the order given', () => {
+  assert.equal(core.pathList('$/_i4u_/Core/Cases/', ['New Cases (30 Days)', ' Open Unassigned Cases ', '']), '$/_i4u_/Core/Cases/New Cases (30 Days)\n$/_i4u_/Core/Cases/Open Unassigned Cases');
+  assert.equal(core.pathList('$', []), '');
+});
+
 /* ---------------------------------------------------------------------------
  * In the browser
  * ------------------------------------------------------------------------ */
@@ -115,6 +120,7 @@ function fixture(prefix, rows, root = '$') {
 <style>body{font:14px sans-serif}.ObjectBrowserContentItem.selected{background:#003a4c;color:#fff}</style>
 <script>
   window.__rowEvents = [];
+  window.__menuEvents = [];
   window.__go = [];
   // The tree shows display names; a path is made of document names.
   const path = ['${root}', '_i4u_'];
@@ -130,6 +136,10 @@ function fixture(prefix, rows, root = '$') {
 <input type="hidden" id="__ClientContext" value='{"loggedInPartyId":"100","isAnonymous":false,"websiteRoot":"https://tenant.test/UTNewTheme/"}'>
 <input type="hidden" id="__RequestVerificationToken" value="t">
 <div class="ObjectBrowserWrapper">
+  <div id="${prefix}_MenuUpdatePanel"><div id="${prefix}_MainMenu" class="RadMenu RadMenu_MetroTouch" style="background:#002632;color:#fff;overflow:hidden"
+    onmousedown="window.__menuEvents.push('mousedown')" onclick="window.__menuEvents.push('click')">
+    <ul class="rmRootGroup rmHorizontal" style="margin:0;padding:1px"><li class="rmItem" style="float:left;list-style:none"><a class="rmLink rmRootLink" id="RunMenuItem"><span class="rmText">Run</span></a></li></ul>
+  </div></div>
   <div id="${prefix}_AddressUpdatePanel" style="display:block;overflow:hidden">
     <input type="text" class="InputXLarge" id="${prefix}_Address" value="${root}/_i4u_" style="float:left;box-sizing:border-box;width:400px;height:33px;padding:0 10px;border:1px solid #999">
     <input type="button" id="${prefix}_AddressGoButton" value="Go" style="float:left;height:33px" onclick="window.__go.push(document.getElementById('${prefix}_Address').value)">
@@ -376,6 +386,69 @@ test('object browser rows, the address box and the Bookmarks pane', async t => {
     // Touch-sized on narrow windows.
     await page.setViewportSize({ width: 800, height: 800 });
     assert.equal(await page.$eval('.us-ob-open', node => node.getBoundingClientRect().width), 44);
+    await context.close();
+  });
+
+  await t.test('IQA browser: Copy paths in the menu bar with two or more rows selected', async () => {
+    const { page, context } = await openPage(browser, {
+      pagePath: '/UTNewTheme/AsiCommon/Controls/IQA/Default.aspx',
+      prefix: 'ctl01_TemplateBody_ObjectBrowser1',
+      rows: row(KEYS.core, 'Core', 'FOL', 'true') + row(KEYS.query, 'Case List', 'IQD', 'false') + row(KEYS.doc, 'Open Cases (7 Days)', 'IQD', 'false'),
+      saved: null,
+      scripts: ['Scripts/ObjectBrowser-Bookmarks.js']
+    });
+    await page.waitForSelector('.us-ob-menu-copy', { state: 'attached' });
+    const select = (key, on) => page.$eval(`[id="${key}"]`, (node, on) => node.classList.toggle('selected', on), on);
+    const shown = () => page.$eval('.us-ob-menu-item', node => getComputedStyle(node).visibility === 'visible');
+
+    // Last in the bar, after its own items; unseen with none or one selected.
+    assert.equal(await page.$eval('ul.rmRootGroup', bar => bar.lastElementChild.className), 'us-ob-menu-item');
+    assert.equal(await shown(), false);
+    await select(KEYS.doc, true);
+    await page.waitForTimeout(100);
+    assert.equal(await shown(), false);
+    assert.equal(await page.$eval('.us-ob-menu-copy', button => button.disabled), true);
+
+    // Two selected: shown, on the bar's line, saying how many.
+    await select(KEYS.core, true);
+    await page.waitForFunction(() => document.querySelector('.us-ob-menu-copy').textContent === 'Copy 2 paths');
+    assert.equal(await shown(), true);
+    const line = await page.$eval('.us-ob-menu-item', item => {
+      const run = document.getElementById('RunMenuItem').getBoundingClientRect();
+      const own = item.getBoundingClientRect();
+      return { after: own.left >= run.right, sameLine: own.top < run.bottom && own.bottom > run.top };
+    });
+    assert.deepEqual(line, { after: true, sameLine: true });
+
+    // Every selected path, one to a line, in list order (not the order
+    // chosen), and the menu's own handlers hear nothing.
+    await page.click('.us-ob-menu-copy');
+    await page.waitForFunction(() => window.__copied.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.__copied), ['$/_i4u_/Core\n$/_i4u_/Open Cases (7 Days)']);
+    assert.equal(await page.textContent('.us-ob-menu-copy'), 'Copied 2 paths');
+    assert.equal(await page.textContent('.us-copy-announcement'), 'Copied 2 paths');
+    assert.deepEqual(await page.evaluate(() => window.__menuEvents), []);
+
+    // A third row: the count follows, and the copy has all three.
+    await select(KEYS.query, true);
+    await page.waitForFunction(() => document.querySelector('.us-ob-menu-copy').textContent === 'Copy 3 paths');
+    await page.click('.us-ob-menu-copy');
+    await page.waitForFunction(() => window.__copied.length === 2);
+    assert.equal(await page.evaluate(() => window.__copied[1]), '$/_i4u_/Core\n$/_i4u_/Case List\n$/_i4u_/Open Cases (7 Days)');
+
+    // A partial postback redraws the menu bar; the item comes back.
+    await page.evaluate(() => document.querySelector('.us-ob-menu-item').remove());
+    await page.evaluate(() => document.querySelector('ul.rmRootGroup').insertAdjacentHTML('afterbegin', '<li class="rmItem" style="float:left;list-style:none"><a class="rmLink">New</a></li>'));
+    await page.waitForFunction(() => document.querySelector('.us-ob-menu-copy')?.textContent === 'Copy 3 paths');
+
+    // Back to one selected: it goes.
+    await select(KEYS.core, false);
+    await select(KEYS.query, false);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.us-ob-menu-item')).visibility === 'hidden');
+
+    // Touch-sized on narrow windows.
+    await page.setViewportSize({ width: 800, height: 800 });
+    assert.equal(await page.$eval('.us-ob-menu-copy', node => node.getBoundingClientRect().height), 44);
     await context.close();
   });
 });
