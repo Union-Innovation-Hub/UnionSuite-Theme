@@ -315,9 +315,9 @@ function savedIds(request) {
 
       // The palette (open since the fixture) groups them, and the catalogue
       // keeps a page they share.
-      await navPage.waitForFunction(() => document.querySelector('.us-palette-group').textContent === 'Site navigation');
+      await navPage.waitForFunction(() => [...document.querySelectorAll('.us-palette-group')].some(node => node.textContent === 'Site navigation'));
       const headings = await navPage.locator('.us-palette-group').allTextContents();
-      assert.deepEqual(headings, ['Site navigation', 'Other destinations']);
+      assert.deepEqual(headings, ['Quick links', 'Site navigation'], 'Quick links first, then the site\'s own pages');
       await navPage.locator('#us-tb-palette-query').fill('union groups');
       const groups = await navPage.locator('.us-destination').allTextContents();
       assert.deepEqual(groups.filter(text => /Groups/.test(text)).length, 1, 'one row for the shared page');
@@ -338,5 +338,40 @@ function savedIds(request) {
       assert.deepEqual(navPage.errors, []);
       console.log('PASS: site navigation is listed once it loads, grouped, merged with the catalogue and bookmarkable.');
     } finally { await navPage.close(); }
+
+    // Up to fifteen bookmarks in the header strip where it has room; the first
+    // five always, a separator before the sixth, the rest hidden when short.
+    const stripPage = await fixture(browser);
+    try {
+      const ids = await stripPage.evaluate(() => UnionSuiteTaskbarBookmarks.destinations.slice(0, 17).map(route => route.id));
+      await settleRead(stripPage, 0, ids);
+      await ready(stripPage);
+      await stripPage.keyboard.press('Escape');
+      const strip = async width => {
+        await stripPage.setViewportSize({ width, height: 800 });
+        await stripPage.waitForTimeout(150);
+        return stripPage.evaluate(() => {
+          const pins = [...document.querySelectorAll('#us-tb-bookmarks .us-pin')];
+          const shown = pins.filter(pin => getComputedStyle(pin).visibility !== 'hidden');
+          const top = pins[0].getBoundingClientRect().top;
+          return {
+            pins: pins.length,
+            shown: shown.length,
+            oneLine: shown.every(pin => pin.getBoundingClientRect().top === top),
+            hiddenAreHidden: pins.filter(pin => pin.classList.contains('is-overflow')).every(pin => getComputedStyle(pin).visibility === 'hidden'),
+            separator: pins.findIndex(pin => pin.classList.contains('us-pin--after-group')),
+            bar: document.querySelectorAll('#us-tb-bookmarks-bar .us-pin').length
+          };
+        });
+      };
+      const wide = await strip(1800);
+      assert.deepEqual(wide, { pins: 15, shown: 15, oneLine: true, hiddenAreHidden: true, separator: 5, bar: 17 }, 'fifteen at most, all shown when there is room');
+      const narrow = await strip(700);
+      assert(narrow.shown >= 5 && narrow.shown < 15, 'a short row shows the first five and what else fits: ' + narrow.shown);
+      assert.equal(narrow.oneLine && narrow.hiddenAreHidden, true, 'the rest are hidden, not wrapped into view');
+      assert.equal(narrow.bar, 17, 'the bookmarks bar still holds every bookmark');
+      assert.deepEqual(stripPage.errors, []);
+      console.log('PASS: the header strip holds up to fifteen bookmarks, five always, and hides what does not fit (' + narrow.shown + ' at 700px).');
+    } finally { await stripPage.close(); }
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

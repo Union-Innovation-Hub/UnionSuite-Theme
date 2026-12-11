@@ -26822,7 +26822,9 @@ html.us-taskbar-mounted #masterTopBarAuxiliary > .navbar-right > .account-menu {
   margin-left: 0;
 }
 
-/* Only the search field shrinks; the bookmarks and Go to… keep their size. */
+/* Only the search field shrinks; the bookmarks and Go to… keep their size.
+   The bookmarks script's own styles make one exception: header bookmarks
+   after the first five give way first, before the search field shrinks. */
 #injected-taskbar > :is(.us-bookmarks, .us-taskbar-tools) {
   flex-shrink: 0;
 }

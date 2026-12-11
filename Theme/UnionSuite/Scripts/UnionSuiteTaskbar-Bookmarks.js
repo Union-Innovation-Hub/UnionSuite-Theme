@@ -44,8 +44,13 @@
 
   // Set UnionSuiteTaskbarBookmarksConfig before this file to override these.
   const settings = Object.freeze({
-    // Five is a maximum, including on narrow screens, per the approved design.
-    stripLimit: 5,
+    // The header strip holds up to stripLimit bookmarks where the row has
+    // room (owner, 11 December 2026; the approved design had five). The first
+    // stripGroup always show and a separator follows them; the rest fill the
+    // row's spare width and are hidden when it runs out (fitStrip). Every
+    // bookmark is still in the bookmarks bar.
+    stripLimit: 15,
+    stripGroup: 5,
     recentsLimit: 10,
     recentsQueries: {
       iqa: {
@@ -108,7 +113,8 @@
    * An entry with an `action` names a function in `actions` below: choosing it
    * runs that function on the current page instead of opening `url`. Its `url`
    * is the page where the same thing is done by hand, which a Ctrl-click or a
-   * middle click still opens. Added by hand, not from the CSV.
+   * middle click still opens; `busyText` is its toast while it runs. Added
+   * by hand, not from the CSV.
    */
   const destinations = [
     {id: "community.committees-manage-committees", name: "Committees: Manage Committees", shortName: "Committees", category: "Community", icon: "users-group", url: "/AsiCommon/Controls/CommitteeManagement/CommitteeListDisplay.aspx", keywords: "", isShortcut: false},
@@ -155,7 +161,7 @@
     {id: "settings.committees-manage-committee-positions", name: "Committees: Manage Committee Positions", shortName: "Committees", category: "Settings", icon: "briefcase", url: "/iCore/System_Settings/Contacts/Committee_Positions.aspx", keywords: "", isShortcut: false},
     {id: "settings.committees-committee-minutes-configuration", name: "Committees: Committee Minutes Configuration", shortName: "Committees", category: "Settings", icon: "notes", url: "/iMIS/Setup/Customers/CommitteeMinutes.aspx", keywords: "", isShortcut: false},
     {id: "settings.about-imis", name: "About iMIS", shortName: "About iMIS", category: "Settings", icon: "info-circle", url: "/iMIS/Setup/AboutImis.aspx", keywords: "settings, purge system cache", isShortcut: false},
-    {id: "settings.purge-system-cache", name: "Purge System Cache", shortName: "Purge Cache", category: "Settings", icon: "database-x", url: "/iMIS/Setup/AboutImis.aspx", keywords: "clear reset refresh cache about imis", isShortcut: false, action: "purgeSystemCache"},
+    {id: "settings.purge-system-cache", name: "Purge System Cache", shortName: "Purge Cache", category: "Settings", icon: "database-x", url: "/iMIS/Setup/AboutImis.aspx", keywords: "clear reset refresh cache about imis", isShortcut: false, action: "purgeSystemCache", busyText: "Purging system cache…"},
     {id: "settings.organization", name: "Organization", shortName: "Organization", category: "Settings", icon: "building", url: "/Core/Admin/QuickSetup.aspx", keywords: "default email customer type lower case date time export", isShortcut: false},
     {id: "settings.openid-connect", name: "OpenID Connect", shortName: "OpenID Connect", category: "Settings", icon: "key", url: "/iParts/Internal/Setup/OpenIDProviderSetup.aspx", keywords: "OIDC", isShortcut: false},
     {id: "settings.general-lookup-tables", name: "General Lookup Tables", shortName: "General Lookup Tables", category: "Settings", icon: "table", url: "/iCore/System_Settings/General_Lookup_Tables.aspx", keywords: "", isShortcut: false},
@@ -257,6 +263,8 @@
   let siteNavTries = 0;
   // Site navigation and the catalogue together, or null before the first read.
   let searchableRoutes = null;
+  // Refits the header strip when its width changes (see fitStrip).
+  let stripObserver = null;
 
   /* ── helpers ─────────────────────────────────────────── */
 
@@ -464,7 +472,7 @@
       ? trigger
       : pinsFor(route)[0] || query('[data-open="palette"]');
     pinsFor(route).forEach(markPinBusy);
-    toast(route.name + '…', { anchor: anchor(), state: 'busy', holdOpen: true });
+    toast(route.busyText || route.name + '…', { anchor: anchor(), state: 'busy', holdOpen: true });
 
     const finish = () => {
       runningAction = null;
@@ -690,8 +698,8 @@
     siteNavRoutes = routes.map(withWords);
     siteNavById = new Map(siteNavRoutes.map(route => [route.id, route]));
     siteNavAliases = aliases;
-    // Site navigation first: they are this site's own pages.
-    searchableRoutes = siteNavRoutes.concat(destinations.map(withWords));
+    // Quick links first, then the site's own pages (owner, 11 December 2026).
+    searchableRoutes = destinations.map(withWords).concat(siteNavRoutes);
     fuzzy = null;
 
     if (mounted) renderBookmarks();
@@ -819,6 +827,47 @@
 .us-pin {
   width: 36px;
   padding: 5px;
+}
+
+/* The header strip: the first group always shows; the pins after it take
+   the row's spare width. A shrink factor this large gives way almost
+   entirely before the search field shrinks at all, never below the first
+   group (--us-strip-floor, set by fitStrip). Pins that no longer fit wrap
+   onto a second line, which is clipped away and hidden (.is-overflow); the
+   clip margin keeps focus rings and spinners on the first line whole. */
+#injected-taskbar > #us-tb-bookmarks {
+  flex-shrink: 1000;
+  min-width: var(--us-strip-floor, 0px);
+}
+
+#us-tb-bookmarks > .us-bookmarks-items {
+  flex-wrap: wrap;
+  row-gap: 48px;
+  min-width: 0;
+  height: 36px;
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+
+#us-tb-bookmarks .us-pin.is-overflow {
+  visibility: hidden;
+}
+
+/* A rule after the first group sets the rest apart. It belongs to the first
+   pin after the group, so it goes when that pin does. */
+#us-tb-bookmarks .us-pin--after-group {
+  position: relative;
+  margin-left: 9px;
+}
+
+#us-tb-bookmarks .us-pin--after-group::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: -8px;
+  width: 1px;
+  background: var(--border);
 }
 
 /* A clicked bookmark keeps its size while the page loads: the spinner takes
@@ -1639,6 +1688,13 @@
     padding-right: 0;
   }
 
+  /* The taskbar wraps here, and a wrapping row places items by their full
+     size: from its first group the strip grows into the room Go to… leaves,
+     instead of taking a row of its own. */
+  #injected-taskbar > #us-tb-bookmarks {
+    flex: 1 1 0;
+  }
+
   .us-bookmarks-bar {
     padding: 8px 14px;
   }
@@ -2117,6 +2173,28 @@
     if (spinner) spinner.remove();
   }
 
+  /**
+   * The header strip's pins after the first group take only the row's spare
+   * width: the strip's CSS lets it shrink before the search field does, down
+   * to the first group's width, and pins that no longer fit wrap onto a
+   * clipped second line. This sets that floor and hides the wrapped pins, so
+   * Tab and screen readers skip them. It runs after each render and whenever
+   * the strip changes size; hiding a pin does not change its size.
+   */
+  function fitStrip() {
+    const strip = query('#us-tb-bookmarks');
+    const items = strip && strip.querySelector(':scope > .us-bookmarks-items');
+    if (!items) return;
+    const pins = [...items.querySelectorAll(':scope > .us-pin')];
+    const group = pins.slice(0, settings.stripGroup);
+    const gap = parseFloat(getComputedStyle(items).columnGap) || 0;
+    const floor = group.reduce((width, pin) => width + pin.offsetWidth, 0) +
+      gap * Math.max(0, group.length - 1);
+    strip.style.setProperty('--us-strip-floor', floor + 'px');
+    const firstLine = pins.length ? pins[0].offsetTop : 0;
+    for (const pin of pins) pin.classList.toggle('is-overflow', pin.offsetTop > firstLine);
+  }
+
   function renderBookmarks() {
     const strip = query('#us-tb-bookmarks');
     const bar = query('#us-tb-bookmarks-bar');
@@ -2126,12 +2204,18 @@
     strip.replaceChildren();
     const stripItems = document.createElement('div');
     stripItems.className = 'us-bookmarks-items';
-    for (const route of routes.slice(0, settings.stripLimit)) stripItems.append(createPin(route));
+    routes.slice(0, settings.stripLimit).forEach((route, index) => {
+      const pin = createPin(route);
+      if (index === settings.stripGroup) pin.classList.add('us-pin--after-group');
+      stripItems.append(pin);
+    });
     // With no bookmarks the header strip stays empty: Go to… beside it opens
     // the same palette (owner, 4 November 2026). The bookmarks bar below
     // keeps its Add bookmarks prompt.
     strip.append(stripItems);
     if (hasUnsavedChange) strip.setAttribute('data-unsaved', 'true');
+    fitStrip();
+    if (stripObserver) stripObserver.observe(strip);
 
     const toggle = query('#us-tb-bookmarks-toggle');
     if (toggle) {
@@ -2272,7 +2356,7 @@
 
   function paletteGroup(route) {
     if (bookmarkIds.includes(route.id)) return 'Bookmarks';
-    return route.siteNav ? 'Site navigation' : 'Other destinations';
+    return route.siteNav ? 'Site navigation' : 'Quick links';
   }
 
   function renderPalette(reset) {
@@ -2280,14 +2364,14 @@
     const term = query('#us-tb-palette-query').value.trim();
     const matched = searchDestinations(term);
 
-    // Matching bookmarks first in saved order, then the site's own pages,
-    // then the catalogue, each in search order.
+    // Matching bookmarks first in saved order, then the catalogue (Quick
+    // links), then the site's own pages, each in search order.
     const byId = new Map(matched.map(route => [route.id, route]));
     const others = matched.filter(route => !bookmarkIds.includes(route.id));
     paletteResults = [
       ...bookmarkIds.filter(id => byId.has(id)).map(id => byId.get(id)),
-      ...others.filter(route => route.siteNav),
-      ...others.filter(route => !route.siteNav)
+      ...others.filter(route => !route.siteNav),
+      ...others.filter(route => route.siteNav)
     ];
 
     if (reset !== false) activeResult = 0;
@@ -2987,6 +3071,7 @@
     stopped = false;
     barVisible = readBarVisible();
     recentsAccess = readRecentsAccess();
+    if (!stripObserver && typeof ResizeObserver === 'function') stripObserver = new ResizeObserver(fitStrip);
     if (!mount()) return;
 
     loadBookmarks();
@@ -3026,6 +3111,10 @@
     clearTimeout(siteNavTimer);
     siteNavTimer = null;
     mountTimer = null;
+    if (stripObserver) {
+      stripObserver.disconnect();
+      stripObserver = null;
+    }
     document.removeEventListener('click', onDocumentClick);
     document.removeEventListener('keydown', onDocumentKeydown);
     window.removeEventListener('resize', onResize);
