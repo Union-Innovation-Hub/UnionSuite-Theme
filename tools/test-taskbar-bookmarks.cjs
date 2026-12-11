@@ -195,5 +195,59 @@ function savedIds(request) {
       } finally { await deniedPage.close(); }
     }
     console.log('PASS: no roles, other roles and a refused read all leave Recents out, and the bar stays.');
+
+    // Purge System Cache runs the About iMIS postback without leaving the page.
+    const actionPage = await fixture(browser);
+    try {
+      await actionPage.evaluate(() => {
+        window.aboutRequests = [];
+        const bookmarksFetch = window.fetch;
+        const aboutPage = keys => '<html><body><form method="post" action="/iMIS/Setup/AboutImis.aspx?">' +
+          '<input type="hidden" name="__EVENTTARGET" value=""><input type="hidden" name="__VIEWSTATE" value="state">' +
+          '<input type="hidden" name="__RequestVerificationToken" value="page-token">' +
+          '<span id="ctl01_TemplateBody_CacheCountValue">' + keys + '</span>' +
+          '<input type="button" name="ctl01$TemplateBody$PurgeAllCacheButton" value="Purge System Cache">' +
+          '</form></body></html>';
+        window.fetch = (url, options = {}) => {
+          if (!String(url).includes('AboutImis.aspx')) return bookmarksFetch(url, options);
+          aboutRequests.push({ url: String(url), method: options.method || 'GET', body: options.body ? String(options.body) : '' });
+          return Promise.resolve(new Response(aboutPage(options.method === 'POST' ? 16 : 480), { status: 200 }));
+        };
+      });
+      await settleRead(actionPage, 0, []);
+      await ready(actionPage);
+      await actionPage.locator('#us-tb-palette-query').fill('panel sources');
+      assert.match(await actionPage.locator('.us-destination').first().getAttribute('href'), /\/iParts\/common\/PanelEditor\/PanelSources\.aspx$/);
+      await actionPage.locator('#us-tb-palette-query').fill('purge cache');
+      const purge = actionPage.locator('[data-palette-route="settings.purge-system-cache"] .us-destination');
+      assert.match(await purge.textContent(), /Settings · runs here/);
+      await purge.click();
+      await actionPage.waitForFunction(() => document.getElementById('us-tb-toast').textContent.includes('purged'));
+      assert.equal(await actionPage.locator('#us-tb-toast').textContent(), '480 Cached keys purged');
+      assert.equal(await actionPage.locator('#us-tb-palette').evaluate(node => node.open), false, 'the palette closes');
+      const sent = await actionPage.evaluate(() => aboutRequests);
+      assert.deepEqual(sent.map(request => request.method), ['GET', 'POST']);
+      assert.equal(sent[0].url, 'https://fixture.test/iMIS/Setup/AboutImis.aspx');
+      const fields = new URLSearchParams(sent[1].body);
+      assert.equal(fields.get('__EVENTTARGET'), 'ctl01$TemplateBody$PurgeAllCacheButton');
+      assert.equal(fields.get('__VIEWSTATE'), 'state');
+      assert.equal(fields.get('__RequestVerificationToken'), 'page-token');
+      assert.equal(fields.has('ctl01$TemplateBody$PurgeAllCacheButton'), false, 'the button itself is not posted');
+      assert.equal(actionPage.url(), 'about:blank', 'the page stays where it is');
+
+      // The same entry as a bookmark: its pin spins while it runs, then settles.
+      await actionPage.locator('[data-open="palette"]').click();
+      await actionPage.locator('#us-tb-palette-query').fill('purge cache');
+      await actionPage.locator(star('settings.purge-system-cache')).click();
+      await actionPage.keyboard.press('Escape');
+      await actionPage.evaluate(() => { document.getElementById('us-tb-toast').textContent = ''; });
+      await actionPage.locator('#us-tb-bookmarks .us-pin').first().click();
+      await actionPage.waitForFunction(() => document.getElementById('us-tb-toast').textContent === '480 Cached keys purged');
+      assert.equal(await actionPage.locator('.us-pin.is-busy').count(), 0, 'the pin is no longer busy');
+      assert.equal(await actionPage.evaluate(() => aboutRequests.length), 4);
+      assert.equal(actionPage.url(), 'about:blank');
+      assert.deepEqual(actionPage.errors, []);
+      console.log('PASS: Panel Sources is listed, and Purge System Cache posts the About iMIS button back and toasts the keys purged.');
+    } finally { await actionPage.close(); }
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -98,6 +98,11 @@
    * `id` is the stable key saved against the user; it must not change when a
    * name or url is edited. `icon` is a Tabler name without the "ti-" prefix and
    * `shortName` is the label shown in the bookmarks bar — both are placeholders.
+   *
+   * An entry with an `action` names a function in `actions` below: choosing it
+   * runs that function on the current page instead of opening `url`. Its `url`
+   * is the page where the same thing is done by hand, which a Ctrl-click or a
+   * middle click still opens. Added by hand, not from the CSV.
    */
   const destinations = [
     {id: "community.committees-manage-committees", name: "Committees: Manage Committees", shortName: "Committees", category: "Community", icon: "users-group", url: "/AsiCommon/Controls/CommitteeManagement/CommitteeListDisplay.aspx", keywords: "", isShortcut: false},
@@ -137,12 +142,14 @@
     {id: "rise.website-layouts", name: "Website Layouts", shortName: "Website Layouts", category: "RiSE", icon: "layout-grid", url: "/iMIS/ContentManagement/WebsiteLayoutList.aspx", keywords: "bootstrap", isShortcut: false},
     {id: "rise.publishing-servers", name: "Publishing Servers", shortName: "Publishing Servers", category: "RiSE", icon: "server", url: "/iMIS/ContentManagement/PublishServerList.aspx", keywords: "", isShortcut: false},
     {id: "rise.panel-definitions", name: "Panel Definitions", shortName: "Panel Definitions", category: "RiSE", icon: "layout-list", url: "/iParts/Common/PanelEditor/PanelDefinitionList.aspx", keywords: "", isShortcut: false},
+    {id: "rise.panel-sources", name: "Panel Sources", shortName: "Panel Sources", category: "RiSE", icon: "database", url: "/iParts/common/PanelEditor/PanelSources.aspx", keywords: "business objects user defined tables custom panel source", isShortcut: false},
     {id: "rise.process-automation-browse", name: "Process Automation: Browse", shortName: "Process Automation", category: "RiSE", icon: "settings-automation", url: "/iParts/Common/PanelEditor/PanelDefinitionList.aspx", keywords: "", isShortcut: false},
     {id: "rise.process-automation-logs", name: "Process Automation: Logs", shortName: "Process Automation", category: "RiSE", icon: "history", url: "/iCore/Tasks/Process_automation.aspx", keywords: "", isShortcut: false},
     {id: "rise.process-automation-new-task-alert", name: "Process Automation: New Task/Alert", shortName: "Process Automation", category: "RiSE", icon: "bell-plus", url: "/iParts/Common/Tasks/TaskEditDialog.aspx", keywords: "", isShortcut: false},
     {id: "settings.committees-manage-committee-positions", name: "Committees: Manage Committee Positions", shortName: "Committees", category: "Settings", icon: "briefcase", url: "/iCore/System_Settings/Contacts/Committee_Positions.aspx", keywords: "", isShortcut: false},
     {id: "settings.committees-committee-minutes-configuration", name: "Committees: Committee Minutes Configuration", shortName: "Committees", category: "Settings", icon: "notes", url: "/iMIS/Setup/Customers/CommitteeMinutes.aspx", keywords: "", isShortcut: false},
     {id: "settings.about-imis", name: "About iMIS", shortName: "About iMIS", category: "Settings", icon: "info-circle", url: "/iMIS/Setup/AboutImis.aspx", keywords: "settings, purge system cache", isShortcut: false},
+    {id: "settings.purge-system-cache", name: "Purge System Cache", shortName: "Purge Cache", category: "Settings", icon: "database-x", url: "/iMIS/Setup/AboutImis.aspx", keywords: "clear reset refresh cache about imis", isShortcut: false, action: "purgeSystemCache"},
     {id: "settings.organization", name: "Organization", shortName: "Organization", category: "Settings", icon: "building", url: "/Core/Admin/QuickSetup.aspx", keywords: "default email customer type lower case date time export", isShortcut: false},
     {id: "settings.openid-connect", name: "OpenID Connect", shortName: "OpenID Connect", category: "Settings", icon: "key", url: "/iParts/Internal/Setup/OpenIDProviderSetup.aspx", keywords: "OIDC", isShortcut: false},
     {id: "settings.general-lookup-tables", name: "General Lookup Tables", shortName: "General Lookup Tables", category: "Settings", icon: "table", url: "/iCore/System_Settings/General_Lookup_Tables.aspx", keywords: "", isShortcut: false},
@@ -360,13 +367,95 @@
     if (live) live.textContent = message;
   }
 
-  function toast(message) {
+  // holdOpen keeps the toast up until the next message replaces it, for work
+  // that can outlast the usual four seconds.
+  function toast(message, holdOpen) {
     const node = query('#us-tb-toast');
     if (!node) return;
     node.textContent = message;
     node.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { node.hidden = true; }, 4000);
+    if (!holdOpen) toastTimer = setTimeout(() => { node.hidden = true; }, 4000);
+  }
+
+  /* ── actions ─────────────────────────────────────────── */
+
+  // Catalogue entries with an `action` run one of these. Each returns a
+  // promise of the message to show when it has finished.
+  const actions = {
+    purgeSystemCache
+  };
+
+  let actionRunning = false;
+
+  function runAction(route, pin) {
+    if (actionRunning) {
+      toast('Still working on the last request.');
+      return;
+    }
+    actionRunning = true;
+    if (pin) markPinBusy(pin);
+    toast(route.name + '…', true);
+    actions[route.action](route)
+      .then(
+        message => toast(message),
+        error => toast(error.message || 'Something went wrong. Try again from ' + route.url + '.')
+      )
+      .finally(() => {
+        actionRunning = false;
+        if (pin) clearPinBusy(pin);
+      });
+  }
+
+  /**
+   * The About iMIS page's Purge System Cache button is a full-page WebForms
+   * postback with no event validation, so it can be repeated from here: read
+   * the page for its current form fields and token, then post them back with
+   * the button as the event target. The toast gives the page's Cached keys
+   * count from before the purge (owner, 11 December 2026).
+   */
+  function purgeSystemCache(route) {
+    const pageUrl = websiteUrl(route.url);
+    const readPage = response => {
+      if (!response.ok) throw new Error('About iMIS answered ' + response.status + '.');
+      return response.text().then(html => ({
+        url: response.url || pageUrl,
+        page: new DOMParser().parseFromString(html, 'text/html')
+      }));
+    };
+    const cachedKeys = page => {
+      const node = page.querySelector('[id$="_CacheCountValue"]');
+      return node ? node.textContent.trim() : '';
+    };
+
+    return fetch(pageUrl, { credentials: 'same-origin' })
+      .then(readPage)
+      .then(({ url, page }) => {
+        const button = page.querySelector('[name$="$PurgeAllCacheButton"]');
+        const form = button && button.form;
+        if (!form) {
+          throw new Error('Couldn’t purge the system cache: the About iMIS page has no Purge button for you.');
+        }
+
+        const fields = new URLSearchParams();
+        for (const field of form.elements) {
+          if (!field.name || field.disabled) continue;
+          if (['button', 'submit', 'image', 'reset', 'file'].includes(field.type)) continue;
+          if (['checkbox', 'radio'].includes(field.type) && !field.checked) continue;
+          fields.append(field.name, field.value || '');
+        }
+        fields.set('__EVENTTARGET', button.name);
+        fields.set('__EVENTARGUMENT', '');
+
+        const before = cachedKeys(page);
+        return fetch(new URL(form.getAttribute('action') || url, url).href, {
+          method: 'POST',
+          credentials: 'same-origin',
+          body: fields
+        })
+          .then(readPage)
+          .then(() => before ? before + ' Cached keys purged' : 'System cache purged');
+      });
   }
 
   // iMIS returns UpdatedOn without a zone; it is read as browser-local time.
@@ -1657,7 +1746,14 @@
       icon(route.icon) + '<span class="us-pin-label">' + escapeHtml(route.shortName) + '</span>',
       'us-pin',
       websiteUrl(route.url),
-      event => markPinBusy(event.currentTarget)
+      event => {
+        if (!route.action) {
+          markPinBusy(event.currentTarget);
+          return;
+        }
+        event.preventDefault();
+        runAction(route, event.currentTarget);
+      }
     );
   }
 
@@ -1679,12 +1775,14 @@
   // Returning through the back/forward cache restores the page as it was left,
   // spinner included, so the busy state is cleared when the page is shown again.
   function clearBusyPins() {
-    document.querySelectorAll('.us-pin.is-busy').forEach(pin => {
-      pin.classList.remove('is-busy');
-      pin.removeAttribute('aria-busy');
-      const spinner = pin.querySelector(':scope > .us-button-spinner');
-      if (spinner) spinner.remove();
-    });
+    document.querySelectorAll('.us-pin.is-busy').forEach(clearPinBusy);
+  }
+
+  function clearPinBusy(pin) {
+    pin.classList.remove('is-busy');
+    pin.removeAttribute('aria-busy');
+    const spinner = pin.querySelector(':scope > .us-button-spinner');
+    if (spinner) spinner.remove();
   }
 
   function renderBookmarks() {
@@ -1882,13 +1980,19 @@
       row.dataset.paletteRoute = route.id;
       if (pinned) addDragHandle(row, route);
 
+      // An action runs on this page; its small line says so.
       const destination = createLink(
-        'Open ' + route.name,
+        (route.action ? '' : 'Open ') + route.name,
         icon(route.icon) + '<span><strong>' + escapeHtml(route.name) + '</strong>' +
-          '<small>' + escapeHtml(route.category) + '</small></span>',
+          '<small>' + escapeHtml(route.category) + (route.action ? ' · runs here' : '') + '</small></span>',
         'us-destination',
         websiteUrl(route.url),
-        () => closePanels()
+        event => {
+          closePanels();
+          if (!route.action) return;
+          event.preventDefault();
+          runAction(route);
+        }
       );
       destination.addEventListener('focus', () => {
         activeResult = index;
