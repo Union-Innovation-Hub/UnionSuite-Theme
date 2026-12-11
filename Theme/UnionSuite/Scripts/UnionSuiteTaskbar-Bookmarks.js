@@ -85,6 +85,12 @@
     barStoragePrefix: 'union-suite:taskbar-bookmarks-bar:',
     // i4u_UT_UserSettings.Value is nvarchar(3999).
     settingsValueLimit: 3999,
+    // List the pages in the site's own navigation (the Alt+S "Find a page"
+    // list) under Site navigation. The menu fills in just after the page
+    // loads, so an empty read is retried this many times, this far apart.
+    siteNavigation: true,
+    siteNavRetries: 40,
+    siteNavRetryDelay: 250,
     ...window.UnionSuiteTaskbarBookmarksConfig
   });
 
@@ -242,6 +248,15 @@
   let paletteDrag = null;
   let returnFocus = null;
   let fuzzy = null;
+  // The site's own navigation (see readSiteNav), with duplicates merged.
+  let siteNavRoutes = [];
+  let siteNavById = new Map();
+  let siteNavAliases = new Map();
+  let siteNavRead = '';
+  let siteNavTimer = null;
+  let siteNavTries = 0;
+  // Site navigation and the catalogue together, or null before the first read.
+  let searchableRoutes = null;
 
   /* ── helpers ─────────────────────────────────────────── */
 
@@ -367,15 +382,59 @@
     if (live) live.textContent = message;
   }
 
-  // holdOpen keeps the toast up until the next message replaces it, for work
-  // that can outlast the usual four seconds.
-  function toast(message, holdOpen) {
+  /**
+   * Shows a short message, at the foot of the window unless options.anchor
+   * names the control that started the work: then it sits just under the
+   * header, below that control (owner, 11 December 2026: a toast at the foot
+   * was far from the bookmark clicked). options.state adds a status icon:
+   * 'busy' a spinner, 'done' a tick, 'error' a warning. options.holdOpen keeps
+   * it up until the next message, for work that can outlast four seconds.
+   */
+  function toast(message, options = {}) {
     const node = query('#us-tb-toast');
     if (!node) return;
-    node.textContent = message;
+    const parts = [];
+    if (options.state === 'busy') {
+      const spinner = document.createElement('span');
+      spinner.className = 'us-button-spinner';
+      spinner.setAttribute('aria-hidden', 'true');
+      parts.push(spinner);
+    } else if (options.state) {
+      parts.push(htmlElement(icon(options.state === 'done' ? 'circle-check' : 'alert-triangle')));
+    }
+    const text = document.createElement('span');
+    text.textContent = message;
+    parts.push(text);
+    node.replaceChildren(...parts);
+    node.dataset.state = options.state || '';
     node.hidden = false;
+    placeToast(node, options.anchor);
     clearTimeout(toastTimer);
-    if (!holdOpen) toastTimer = setTimeout(() => { node.hidden = true; }, 4000);
+    if (!options.holdOpen) toastTimer = setTimeout(() => { node.hidden = true; }, 4000);
+  }
+
+  function htmlElement(markup) {
+    const holder = document.createElement('template');
+    holder.innerHTML = markup;
+    return holder.content.firstElementChild;
+  }
+
+  // Under the header (or the control, if it sits lower), centred on the
+  // control and kept inside the window.
+  function placeToast(node, anchor) {
+    const anchored = Boolean(anchor && anchor.isConnected);
+    node.classList.toggle('is-anchored', anchored);
+    if (!anchored) {
+      node.style.top = '';
+      node.style.left = '';
+      return;
+    }
+    const control = anchor.getBoundingClientRect();
+    const header = (anchor.closest('#hd') || anchor).getBoundingClientRect();
+    const width = node.offsetWidth;
+    const centre = control.left + control.width / 2 - width / 2;
+    node.style.top = Math.max(8, Math.max(header.bottom, control.bottom) + 8) + 'px';
+    node.style.left = Math.max(8, Math.min(centre, window.innerWidth - width - 8)) + 'px';
   }
 
   /* ── actions ─────────────────────────────────────────── */
@@ -386,25 +445,60 @@
     purgeSystemCache
   };
 
-  let actionRunning = false;
+  // The id of the action running now, or null. One runs at a time.
+  let runningAction = null;
 
-  function runAction(route, pin) {
-    if (actionRunning) {
-      toast('Still working on the last request.');
+  /**
+   * trigger is the control used: a bookmark pin, or Go to… when it ran from
+   * the palette. Every pin for the action spins while it runs and shows a tick
+   * when it succeeds, wherever it was started from.
+   */
+  function runAction(route, trigger) {
+    if (runningAction) {
+      toast('Still working on the last request.', { anchor: trigger });
       return;
     }
-    actionRunning = true;
-    if (pin) markPinBusy(pin);
-    toast(route.name + '…', true);
-    actions[route.action](route)
-      .then(
-        message => toast(message),
-        error => toast(error.message || 'Something went wrong. Try again from ' + route.url + '.')
-      )
-      .finally(() => {
-        actionRunning = false;
-        if (pin) clearPinBusy(pin);
-      });
+    runningAction = route.id;
+    // Pins are redrawn when bookmarks change, so look them up each time.
+    const anchor = () => trigger && trigger.isConnected
+      ? trigger
+      : pinsFor(route)[0] || query('[data-open="palette"]');
+    pinsFor(route).forEach(markPinBusy);
+    toast(route.name + '…', { anchor: anchor(), state: 'busy', holdOpen: true });
+
+    const finish = () => {
+      runningAction = null;
+      pinsFor(route).forEach(clearPinBusy);
+    };
+    actions[route.action](route).then(
+      message => {
+        finish();
+        pinsFor(route).forEach(markPinDone);
+        toast(message, { anchor: anchor(), state: 'done' });
+      },
+      error => {
+        finish();
+        toast(error.message || 'Something went wrong. Try again from ' + route.url + '.', { anchor: anchor(), state: 'error' });
+      }
+    );
+  }
+
+  function pinsFor(route) {
+    return [...document.querySelectorAll('.us-pin')].filter(pin => pin.dataset.route === route.id);
+  }
+
+  // A tick takes the icon's place for a moment, then the icon comes back.
+  function markPinDone(pin) {
+    const tick = htmlElement(icon('check'));
+    tick.classList.add('us-pin-tick');
+    pin.classList.add('is-done');
+    pin.prepend(tick);
+    setTimeout(() => {
+      tick.remove();
+      pin.classList.remove('is-done');
+      pin.classList.add('is-settling');
+      setTimeout(() => pin.classList.remove('is-settling'), 240);
+    }, 1600);
   }
 
   /**
@@ -456,6 +550,164 @@
           .then(readPage)
           .then(() => before ? before + ' Cached keys purged' : 'System cache purged');
       });
+  }
+
+  /* ── site navigation ─────────────────────────────────── */
+
+  /**
+   * The pages in the site's own navigation, read as iMIS's Alt+S "Find a page"
+   * reads them (Asi.js): from the Telerik trees and menus iMIS registers in
+   * Asi.NavSearch.Controls, keeping enabled, visible items with no children
+   * and an address, each labelled with the items above it.
+   *
+   * The id is the item's hkey, its navigation key, so a bookmark survives a
+   * rename or a move. Returns null when the page has no registered navigation
+   * (yet), and an empty list while a registered tree is still empty.
+   */
+  function readSiteNav() {
+    const registered = window.Asi && window.Asi.NavSearch && window.Asi.NavSearch.Controls;
+    if (!registered || !registered.length) return null;
+
+    const routes = [];
+
+    function visit(item, trail, childrenOf) {
+      if (!(item.get_enabled() && item.get_visible())) return;
+      const label = item.get_textElement();
+      const text = label ? label.innerText.replace(/\s+/g, ' ').trim() : '';
+      const children = childrenOf(item);
+      if (children && children.get_count() > 0) {
+        for (let index = 0; index < children.get_count(); index++) {
+          visit(itemAt(children, index), trail.concat([text]), childrenOf);
+        }
+        return;
+      }
+
+      const address = item.get_navigateUrl();
+      if (!address || !text || /^javascript:/i.test(address)) return;
+      const url = new URL(address, window.location.href);
+      const key = [...url.searchParams].find(([name]) => name.toLowerCase() === 'hkey');
+      // A link without an hkey (an outside site, say) is known by its address.
+      const id = 'sitenav.' + (key ? key[1].toLowerCase() : addressKey(url.href));
+      routes.push({
+        id,
+        name: text,
+        shortName: text,
+        category: trail.length ? trail.join(' > ') : 'Site navigation',
+        icon: 'sitemap',
+        url: url.href,
+        keywords: trail.join(' '),
+        isShortcut: false,
+        siteNav: true,
+        // A menu item set to open in a new window does so from here too.
+        newTab: typeof item.get_target === 'function' && item.get_target() === '_blank'
+      });
+    }
+
+    for (const control of registered) {
+      // A RadTreeView holds nodes and a RadMenu holds items.
+      const childrenOf = typeof control.get_nodes === 'function'
+        ? item => item.get_nodes()
+        : typeof control.get_items === 'function' ? item => item.get_items() : null;
+      if (!childrenOf) continue;
+      const top = childrenOf(control);
+      for (let index = 0; index < top.get_count(); index++) visit(itemAt(top, index), [], childrenOf);
+    }
+    return routes;
+  }
+
+  function itemAt(collection, index) {
+    return typeof collection.getNode === 'function' ? collection.getNode(index) : collection.getItem(index);
+  }
+
+  /**
+   * Where an address leads, for finding the same page twice: the host, path
+   * and query without hkey (which only says which menu item was used),
+   * ignoring case and parameter order.
+   */
+  function addressKey(href) {
+    const url = new URL(href, window.location.href);
+    const params = [...url.searchParams]
+      .filter(([name]) => name.toLowerCase() !== 'hkey')
+      .map(([name, value]) => name.toLowerCase() + '=' + value.toLowerCase())
+      .sort();
+    return url.host.toLowerCase() + url.pathname.toLowerCase() + (params.length ? '?' + params.join('&') : '');
+  }
+
+  // iMIS registers its navigation as the page starts and fills the tree from
+  // the navigation map just after, so an empty read is tried again a while.
+  function loadSiteNav() {
+    clearTimeout(siteNavTimer);
+    siteNavTimer = null;
+    if (!settings.siteNavigation || stopped) return;
+    const routes = readSiteNav();
+    if (routes && routes.length) {
+      setSiteNav(routes);
+    } else if (siteNavTries++ < settings.siteNavRetries) {
+      siteNavTimer = setTimeout(loadSiteNav, settings.siteNavRetryDelay);
+    }
+  }
+
+  /**
+   * Takes a fresh read and drops the duplicates (owner, 11 December 2026). A
+   * page the catalogue already lists stays as the catalogue entry, which keeps
+   * its id, icon and name; a page the menu links to more than once stays as
+   * its first item. Either way the merged items' labels and menu paths join
+   * the kept entry's search words, so the site's own name for a page still
+   * finds it, and their ids point at the kept entry.
+   */
+  function setSiteNav(items) {
+    const fingerprint = list => list.map(route => route.id + '\t' + route.name + '\t' + route.category + '\t' + route.url).join('\n');
+    const read = fingerprint(items);
+    if (read === siteNavRead) return;
+    siteNavRead = read;
+
+    const kept = new Map();
+    for (const route of destinations) {
+      const key = addressKey(websiteUrl(route.url));
+      if (!kept.has(key)) kept.set(key, route);
+    }
+
+    const routes = [];
+    const aliases = new Map();
+    const extraWords = new Map();
+    for (const item of items) {
+      const key = addressKey(item.url);
+      const match = kept.get(key);
+      if (!match) {
+        kept.set(key, item);
+        routes.push(item);
+        continue;
+      }
+      if (match.id !== item.id) aliases.set(item.id, match.id);
+      const words = extraWords.get(match.id) || [];
+      words.push(item.name, item.category);
+      extraWords.set(match.id, words);
+    }
+
+    const withWords = route => extraWords.has(route.id)
+      ? { ...route, keywords: [route.keywords].concat(extraWords.get(route.id)).filter(Boolean).join(' ') }
+      : route;
+    siteNavRoutes = routes.map(withWords);
+    siteNavById = new Map(siteNavRoutes.map(route => [route.id, route]));
+    siteNavAliases = aliases;
+    // Site navigation first: they are this site's own pages.
+    searchableRoutes = siteNavRoutes.concat(destinations.map(withWords));
+    fuzzy = null;
+
+    if (mounted) renderBookmarks();
+    const palette = query('#us-tb-palette');
+    if (palette && palette.open) renderPalette(false);
+  }
+
+  function routeById(id) {
+    const route = destinationsById.get(id) || siteNavById.get(id);
+    if (route || !siteNavAliases.has(id)) return route;
+    const target = siteNavAliases.get(id);
+    return destinationsById.get(target) || siteNavById.get(target);
+  }
+
+  function allRoutes() {
+    return searchableRoutes || destinations;
   }
 
   // iMIS returns UpdatedOn without a zone; it is read as browser-local time.
@@ -580,6 +832,28 @@
   height: 18px;
 }
 
+/* A bookmarked action that succeeded shows a tick for a moment, then its
+   icon eases back (markPinDone). */
+.us-pin.is-done > .ti:not(.us-pin-tick) {
+  display: none;
+}
+
+.us-pin > .us-pin-tick {
+  color: var(--success);
+}
+
+.us-pin > .us-pin-tick,
+.us-pin.is-settling > .ti {
+  animation: us-pin-swap 220ms cubic-bezier(.2, 0, 0, 1);
+}
+
+@keyframes us-pin-swap {
+  from {
+    opacity: 0;
+    scale: .6;
+  }
+}
+
 .us-pin-label,
 .us-bookmarks-label {
   display: none;
@@ -698,10 +972,46 @@
   color: var(--text-strong);
   box-shadow: var(--shadow-lg);
   font: 400 12px/1.4 var(--font-ui);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: us-toast-in 180ms cubic-bezier(.2, 0, 0, 1);
 }
 
 .us-toast[hidden] {
   display: none;
+}
+
+/* Placed under the header by placeToast, below the control that started it. */
+.us-toast.is-anchored {
+  bottom: auto;
+  transform: none;
+}
+
+.us-toast > .ti {
+  flex: none;
+  font-size: 16px;
+}
+
+.us-toast[data-state="done"] > .ti {
+  color: var(--success);
+}
+
+.us-toast[data-state="error"] > .ti {
+  color: var(--danger);
+}
+
+.us-toast > .us-button-spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+@keyframes us-toast-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
 }
 
 .us-popover {
@@ -1304,6 +1614,12 @@
   .us-popover-footer button {
     transition: none;
   }
+
+  .us-toast,
+  .us-pin > .us-pin-tick,
+  .us-pin.is-settling > .ti {
+    animation: none;
+  }
 }
 
 /* Header-row steps live in zUnionSuite.css (US-TASKBAR-LAYOUT), Biscuit's
@@ -1720,6 +2036,9 @@
     if (name === 'palette') {
       const input = query('#us-tb-palette-query');
       input.value = '';
+      // The menu can change after a partial postback; reading it is cheap.
+      siteNavTries = 0;
+      loadSiteNav();
       renderPalette();
       query('#us-tb-palette').showModal();
       input.focus();
@@ -1737,24 +2056,37 @@
   /* ── bookmarks ───────────────────────────────────────── */
 
   function savedRoutes() {
-    return bookmarkIds.map(id => destinationsById.get(id)).filter(Boolean);
+    return bookmarkIds.map(routeById).filter(Boolean);
   }
 
   function createPin(route) {
-    return createLink(
+    const pin = opensNewTab(route, createLink(
       route.name,
       icon(route.icon) + '<span class="us-pin-label">' + escapeHtml(route.shortName) + '</span>',
       'us-pin',
       websiteUrl(route.url),
       event => {
-        if (!route.action) {
+        if (route.action) {
+          event.preventDefault();
+          runAction(route, event.currentTarget);
+        } else if (!route.newTab) {
+          // A new tab leaves this page where it is, so there is nothing to wait for.
           markPinBusy(event.currentTarget);
-          return;
         }
-        event.preventDefault();
-        runAction(route, event.currentTarget);
       }
-    );
+    ));
+    pin.dataset.route = route.id;
+    // A pin redrawn while its action runs keeps spinning.
+    if (runningAction === route.id) markPinBusy(pin);
+    return pin;
+  }
+
+  function opensNewTab(route, link) {
+    if (route.newTab) {
+      link.target = '_blank';
+      link.rel = 'noopener';
+    }
+    return link;
   }
 
   /**
@@ -1898,7 +2230,7 @@
     const index = bookmarkIds.indexOf(id);
     if (index === -1) bookmarkIds.push(id);
     else bookmarkIds.splice(index, 1);
-    const route = destinationsById.get(id);
+    const route = routeById(id);
     updateBookmarks(route.name + (index === -1 ? ' bookmarked.' : ' removed from bookmarks.'));
     const star = query('[data-star="' + CSS.escape(id) + '"]');
     if (star) star.focus();
@@ -1918,10 +2250,11 @@
   /* ── command palette ─────────────────────────────────── */
 
   function searchDestinations(term) {
-    if (!term) return destinations.slice();
+    const routes = allRoutes();
+    if (!term) return routes.slice();
     if (window.Fuse) {
       if (!fuzzy) {
-        fuzzy = new window.Fuse(destinations, {
+        fuzzy = new window.Fuse(routes, {
           keys: ['name', 'shortName', 'category', 'keywords'],
           threshold: 0.36,
           ignoreLocation: true
@@ -1931,10 +2264,15 @@
     }
     // Every whitespace-separated word must appear somewhere in the entry.
     const words = term.toLowerCase().split(/\s+/).filter(Boolean);
-    return destinations.filter(route => {
+    return routes.filter(route => {
       const haystack = (route.name + ' ' + route.shortName + ' ' + route.category + ' ' + route.keywords).toLowerCase();
       return words.every(word => haystack.includes(word));
     });
+  }
+
+  function paletteGroup(route) {
+    if (bookmarkIds.includes(route.id)) return 'Bookmarks';
+    return route.siteNav ? 'Site navigation' : 'Other destinations';
   }
 
   function renderPalette(reset) {
@@ -1942,11 +2280,14 @@
     const term = query('#us-tb-palette-query').value.trim();
     const matched = searchDestinations(term);
 
-    // Matching bookmarks first in saved order, then the remaining destinations.
+    // Matching bookmarks first in saved order, then the site's own pages,
+    // then the catalogue, each in search order.
     const byId = new Map(matched.map(route => [route.id, route]));
+    const others = matched.filter(route => !bookmarkIds.includes(route.id));
     paletteResults = [
       ...bookmarkIds.filter(id => byId.has(id)).map(id => byId.get(id)),
-      ...matched.filter(route => !bookmarkIds.includes(route.id))
+      ...others.filter(route => route.siteNav),
+      ...others.filter(route => !route.siteNav)
     ];
 
     if (reset !== false) activeResult = 0;
@@ -1967,11 +2308,11 @@
 
     paletteResults.forEach((route, index) => {
       const pinned = bookmarkIds.includes(route.id);
-      const previousPinned = index ? bookmarkIds.includes(paletteResults[index - 1].id) : null;
-      if (index === 0 || pinned !== previousPinned) {
+      const group = paletteGroup(route);
+      if (index === 0 || group !== paletteGroup(paletteResults[index - 1])) {
         const heading = document.createElement('div');
         heading.className = 'us-palette-group' + (index ? ' us-palette-divider' : '');
-        heading.textContent = pinned ? 'Bookmarks' : 'Other destinations';
+        heading.textContent = group;
         host.append(heading);
       }
 
@@ -1981,7 +2322,7 @@
       if (pinned) addDragHandle(row, route);
 
       // An action runs on this page; its small line says so.
-      const destination = createLink(
+      const destination = opensNewTab(route, createLink(
         (route.action ? '' : 'Open ') + route.name,
         icon(route.icon) + '<span><strong>' + escapeHtml(route.name) + '</strong>' +
           '<small>' + escapeHtml(route.category) + (route.action ? ' · runs here' : '') + '</small></span>',
@@ -1991,9 +2332,10 @@
           closePanels();
           if (!route.action) return;
           event.preventDefault();
-          runAction(route);
+          // The palette closes, so the toast sits under Go to… instead.
+          runAction(route, query('[data-open="palette"]'));
         }
-      );
+      ));
       destination.addEventListener('focus', () => {
         activeResult = index;
         host.querySelectorAll('.us-palette-row').forEach((node, position) =>
@@ -2649,6 +2991,8 @@
 
     loadBookmarks();
     checkRecentsAccess();
+    siteNavTries = 0;
+    loadSiteNav();
 
     document.addEventListener('click', onDocumentClick);
     document.addEventListener('keydown', onDocumentKeydown);
@@ -2679,6 +3023,8 @@
     }
     clearTimeout(mountTimer);
     clearTimeout(toastTimer);
+    clearTimeout(siteNavTimer);
+    siteNavTimer = null;
     mountTimer = null;
     document.removeEventListener('click', onDocumentClick);
     document.removeEventListener('keydown', onDocumentKeydown);
@@ -2698,6 +3044,7 @@
     refresh,
     destroy,
     destinations,
+    getSiteNavigation: () => siteNavRoutes.slice(),
     getBookmarks: () => bookmarkIds.slice()
   });
 

@@ -225,6 +225,13 @@ function savedIds(request) {
       await actionPage.waitForFunction(() => document.getElementById('us-tb-toast').textContent.includes('purged'));
       assert.equal(await actionPage.locator('#us-tb-toast').textContent(), '480 Cached keys purged');
       assert.equal(await actionPage.locator('#us-tb-palette').evaluate(node => node.open), false, 'the palette closes');
+      const fromPalette = await actionPage.evaluate(() => {
+        const toastBox = document.getElementById('us-tb-toast').getBoundingClientRect();
+        const goTo = document.querySelector('[data-open="palette"]').getBoundingClientRect();
+        const node = document.getElementById('us-tb-toast');
+        return { anchored: node.classList.contains('is-anchored'), state: node.dataset.state, tick: !!node.querySelector('.ti-circle-check'), below: toastBox.top >= goTo.bottom };
+      });
+      assert.deepEqual(fromPalette, { anchored: true, state: 'done', tick: true, below: true }, 'run from the palette, the toast sits under Go to… with a tick');
       const sent = await actionPage.evaluate(() => aboutRequests);
       assert.deepEqual(sent.map(request => request.method), ['GET', 'POST']);
       assert.equal(sent[0].url, 'https://fixture.test/iMIS/Setup/AboutImis.aspx');
@@ -244,10 +251,92 @@ function savedIds(request) {
       await actionPage.locator('#us-tb-bookmarks .us-pin').first().click();
       await actionPage.waitForFunction(() => document.getElementById('us-tb-toast').textContent === '480 Cached keys purged');
       assert.equal(await actionPage.locator('.us-pin.is-busy').count(), 0, 'the pin is no longer busy');
+      assert.equal(await actionPage.locator('#us-tb-bookmarks .us-pin .us-pin-tick').count(), 1, 'the pin shows a tick');
+      const underPin = await actionPage.evaluate(() => {
+        const toastBox = document.getElementById('us-tb-toast').getBoundingClientRect();
+        const pin = document.querySelector('#us-tb-bookmarks .us-pin').getBoundingClientRect();
+        return toastBox.top >= pin.bottom && toastBox.left <= pin.right && toastBox.right >= pin.left;
+      });
+      assert(underPin, 'the toast sits under the pin clicked');
+      await actionPage.waitForFunction(() => !document.querySelector('.us-pin-tick'), null, { timeout: 4000 });
+      // The fixture loads no icon font, so check the icon is shown rather than its size.
+      assert.notEqual(await actionPage.locator('#us-tb-bookmarks .us-pin .ti-database-x').evaluate(node => getComputedStyle(node).display), 'none', 'then its icon comes back');
       assert.equal(await actionPage.evaluate(() => aboutRequests.length), 4);
       assert.equal(actionPage.url(), 'about:blank');
       assert.deepEqual(actionPage.errors, []);
       console.log('PASS: Panel Sources is listed, and Purge System Cache posts the About iMIS button back and toasts the keys purged.');
     } finally { await actionPage.close(); }
+
+    // The site's own navigation, read from a stand-in for the Telerik tree iMIS
+    // registers for Alt+S. It is registered empty and fills in later, as on a site.
+    const navPage = await fixture(browser);
+    try {
+      await navPage.evaluate(() => {
+        const collection = nodes => ({ get_count: () => nodes.length, getNode: index => nodes[index] });
+        const node = (text, url, children = [], extra = {}) => ({
+          get_enabled: () => extra.enabled !== false,
+          get_visible: () => extra.visible !== false,
+          get_textElement: () => ({ innerText: text }),
+          get_nodes: () => collection(children),
+          get_navigateUrl: () => url,
+          get_target: () => extra.target || ''
+        });
+        const top = [];
+        window.Asi = { NavSearch: { Controls: [{ get_nodes: () => collection(top) }] } };
+        window.fillSiteNav = () => top.push(
+          node('Home', 'https://fixture.test/Home.aspx?hkey=AAAA0000-0000-0000-0000-000000000001'),
+          node('Case Management', 'javascript:;', [
+            node('Find Cases', 'https://fixture.test/Cases/Find.aspx?hkey=aaaa0000-0000-0000-0000-000000000002'),
+            node('Case search', 'https://fixture.test/cases/find.aspx?hkey=aaaa0000-0000-0000-0000-000000000003'),
+            node('Hidden page', 'https://fixture.test/Hidden.aspx?hkey=aaaa0000-0000-0000-0000-000000000004', [], { visible: false })
+          ]),
+          node('Organising', 'javascript:;', [
+            node('Union groups', 'https://fixture.test/iCore/Groups/Find_Groups.aspx?hkey=aaaa0000-0000-0000-0000-000000000005')
+          ]),
+          node('Help', 'javascript:;', [
+            node('ASI Support', 'https://support.example.test/', [], { target: '_blank' }),
+            node('Learning Hub', 'https://learning.example.test/', [], { target: '_blank' })
+          ])
+        );
+      });
+      await settleRead(navPage, 0, []);
+      await ready(navPage);
+      await navPage.evaluate(() => fillSiteNav());
+      await navPage.waitForFunction(() => UnionSuiteTaskbarBookmarks.getSiteNavigation().length > 0);
+
+      const site = await navPage.evaluate(() => UnionSuiteTaskbarBookmarks.getSiteNavigation()
+        .map(route => [route.id, route.name, route.category, route.newTab]));
+      assert.deepEqual(site, [
+        ['sitenav.aaaa0000-0000-0000-0000-000000000001', 'Home', 'Site navigation', false],
+        ['sitenav.aaaa0000-0000-0000-0000-000000000002', 'Find Cases', 'Case Management', false],
+        ['sitenav.support.example.test/', 'ASI Support', 'Help', true],
+        ['sitenav.learning.example.test/', 'Learning Hub', 'Help', true]
+      ], 'hidden items and pages the catalogue lists are left out; the same page twice is one entry; two outside sites stay two');
+
+      // The palette (open since the fixture) groups them, and the catalogue
+      // keeps a page they share.
+      await navPage.waitForFunction(() => document.querySelector('.us-palette-group').textContent === 'Site navigation');
+      const headings = await navPage.locator('.us-palette-group').allTextContents();
+      assert.deepEqual(headings, ['Site navigation', 'Other destinations']);
+      await navPage.locator('#us-tb-palette-query').fill('union groups');
+      const groups = await navPage.locator('.us-destination').allTextContents();
+      assert.deepEqual(groups.filter(text => /Groups/.test(text)).length, 1, 'one row for the shared page');
+      assert.equal(await navPage.locator('[data-palette-route="community.groups"]').count(), 1,
+        'the site\'s own name for a catalogue page finds the catalogue entry');
+      await navPage.locator('#us-tb-palette-query').fill('case search');
+      assert.equal(await navPage.locator('[data-palette-route="sitenav.aaaa0000-0000-0000-0000-000000000002"]').count(), 1,
+        'the second menu item for a page finds the first');
+      await navPage.locator('#us-tb-palette-query').fill('learning hub');
+      assert.equal(await navPage.locator('.us-destination').first().getAttribute('target'), '_blank');
+
+      // A site page can be bookmarked like any destination.
+      await navPage.locator('#us-tb-palette-query').fill('find cases');
+      await navPage.locator(star('sitenav.aaaa0000-0000-0000-0000-000000000002')).click();
+      const sent = await writes(navPage, 1);
+      assert.deepEqual(savedIds(sent[0]), ['sitenav.aaaa0000-0000-0000-0000-000000000002']);
+      assert.deepEqual(await navPage.locator('#us-tb-bookmarks .us-pin').allTextContents(), ['Find Cases']);
+      assert.deepEqual(navPage.errors, []);
+      console.log('PASS: site navigation is listed once it loads, grouped, merged with the catalogue and bookmarkable.');
+    } finally { await navPage.close(); }
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
