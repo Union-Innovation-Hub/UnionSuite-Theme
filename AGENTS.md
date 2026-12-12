@@ -56,6 +56,42 @@
 - Working reference: `C:/Users/James/OneDrive - Union Innovation Hub/Claude/API Reference/Reference Files/iMIS-REST-API.md`,
   especially “GET — Query Endpoint (the contemporary IQA replacement)”.
 
+## Flowz config values
+
+- **A value a site may need to change is a config entry, not a value in a
+  form or a flow** (owner, 12 December 2026). A flow reads it from the
+  CloudToolz table `UnionTemplate.Configuration` in a ZenQL
+  (`ExecuteSqlAgainstCloudToolz`) activity and keeps it in a variable. A form
+  does not send it: what the browser posts can be changed by whoever posts it.
+- **Every config read falls back from the current entity (branch) to the
+  default entity.** A site or branch without its own row still gets the
+  default entity's setting:
+
+  ```sql
+  DECLARE @DefaultEntity varchar(20) = (SELECT TOP 1 OrgCode FROM UnionTemplate.Entities WHERE IsDefault = 1)
+
+  SELECT COALESCE(
+  	(SELECT TOP 1 NULLIF(LTRIM(RTRIM(Value)), '')
+  	 FROM UnionTemplate.Configuration
+  	 WHERE Module = 'Cases' AND Code = '<Code>' AND Entity = @EntityCode),
+  	(SELECT TOP 1 NULLIF(LTRIM(RTRIM(Value)), '')
+  	 FROM UnionTemplate.Configuration
+  	 WHERE Module = 'Cases' AND Code = '<Code>' AND Entity = @DefaultEntity),
+  	'<built-in value>'
+  ) AS [<Name>]
+  ```
+
+- **The last, built-in value is only for a setting that has one** (the quick
+  case status: `'Complete'`). Not every config does: leave it out rather than
+  invent one, and say what the flow does when no row is found.
+- Never hardcode an entity code (`'DEMO'`) in a lookup, and check the
+  fallback can run: a variable that starts as `''` never passes an
+  `IS NULL` test.
+- Say in the flow's notes which entity is the current one (the record's, the
+  member's or the signed-in staff member's), and add the setting's seed row
+  (default entity, its `ValueType` and `Description`) to the CloudToolz
+  deployment script.
+
 ## Stylesheet ownership
 
 - `Theme/UnionSuite/99-Orion.css` is an editable project-owned foundation,

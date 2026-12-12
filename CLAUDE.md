@@ -13,6 +13,8 @@ It covers:
   "Union Template - Design System" and the legacy `UI-Styling-Reference.md`
 - iMIS folder path spelling (preserve literal underscores, e.g. `_i4u_`)
 - The iMIS query API to use (`GET /api/query`, not the deprecated `/api/iqa`)
+- Flowz config values — read from `UnionTemplate.Configuration`, current
+  entity then default entity; never from a form or a hardcoded entity
 - Stylesheet ownership across `99-Orion.css`, `zUnionSuite.css`,
   `zzDarkMode.css` and the client `Override.css`
 - Code readability and CSS formatting requirements for project-owned source
